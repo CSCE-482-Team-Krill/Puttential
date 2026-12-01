@@ -13,7 +13,21 @@ export type AccountSummary = {
   providers: string[];
   hasPassword: boolean;
   createdAt: string;
+  /** Guest progress on this device that is not in the account yet. */
+  device: { courses: number; maps: number } | null;
 };
+export type DeviceCourse = {
+  puzzleId: string;
+  title: string;
+  date: string | null;
+  community: boolean;
+  today: boolean;
+  attemptsStarted: number;
+  solved: boolean;
+  bestForceCost: number | null;
+  inAccount: boolean;
+};
+export type DevicePreview = { courses: DeviceCourse[]; maps: { id: string; title: string }[] };
 export type AccountFeatures = { email: boolean; google: boolean };
 export type AccountState = { account: AccountSummary | null; features: AccountFeatures };
 
@@ -28,8 +42,17 @@ export class AccountError extends Error {
 }
 
 const MESSAGES: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD: 'That email and password do not match.',
-  INVALID_USERNAME_OR_PASSWORD: 'That username and password do not match.',
+  // Existence is checked first, so a remaining sign-in failure is the password.
+  INVALID_EMAIL_OR_PASSWORD: 'Incorrect password.',
+  INVALID_USERNAME_OR_PASSWORD: 'Incorrect password.',
+  ACCOUNT_NOT_FOUND: 'No account uses this email or username.',
+  PASSWORD_NOT_SET:
+    'This account signs in with Google. Use Continue with Google, or set a password with Forgot password.',
+  EMAIL_TAKEN: 'This email is already registered. Log in, or use Forgot password.',
+  EMAIL_NOT_FOUND: 'No account uses this email.',
+  EMAIL_RECIPIENT_LIMIT: 'We already sent several emails to this address. Try again in an hour.',
+  SIGN_IN_REQUIRED: 'Log in to add progress to your account.',
+  INVALID_SELECTION: 'Choose which courses to add.',
   EMAIL_NOT_VERIFIED: 'Confirm your email first. We just sent a new link to your inbox.',
   USERNAME_IS_ALREADY_TAKEN: 'That username is taken. Try another.',
   USERNAME_TOO_SHORT: 'Usernames need at least 3 characters.',
@@ -56,6 +79,15 @@ const MESSAGES: Record<string, string> = {
   state_invalid: 'Google sign-in expired. Please try again.',
   please_restart_the_process: 'Google sign-in expired. Please try again.',
 };
+
+const OWN_CODES = new Set([
+  'ACCOUNT_NOT_FOUND',
+  'PASSWORD_NOT_SET',
+  'EMAIL_TAKEN',
+  'EMAIL_NOT_FOUND',
+  'EMAIL_RECIPIENT_LIMIT',
+  'EMAIL_QUOTA',
+]);
 
 /** A sentence a player can act on, for a Better Auth error code or HTTP status. */
 export function accountMessage(code: string | undefined, status = 400): string {
@@ -93,11 +125,16 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
       payload && typeof payload === 'object' && typeof (payload as any).code === 'string'
         ? ((payload as any).code as string)
         : undefined;
-    throw new AccountError(
-      code ?? `HTTP_${response.status}`,
-      accountMessage(code, response.status),
-      response.status,
-    );
+    const serverMessage =
+      payload && typeof (payload as any).message === 'string'
+        ? ((payload as any).message as string)
+        : '';
+    // Puttential's own account checks send sentences meant for players; Better Auth's are mapped.
+    const message =
+      code && OWN_CODES.has(code) && serverMessage
+        ? serverMessage
+        : accountMessage(code, response.status);
+    throw new AccountError(code ?? `HTTP_${response.status}`, message, response.status);
   }
   return payload as T;
 }
@@ -112,7 +149,8 @@ function accountState(value: unknown): AccountState {
     (typeof a !== 'object' || typeof a.email !== 'string' || !Array.isArray(a.providers))
   )
     throw new AccountError('INVALID_RESPONSE', accountMessage(undefined, 503), 503);
-  return { account: a, features: { email: v.features.email !== false, google: v.features.google } };
+  const account = a === null ? null : { ...a, device: a.device ?? null };
+  return { account, features: { email: v.features.email !== false, google: v.features.google } };
 }
 
 /** Where Better Auth sends the player back to after email links and Google. */
@@ -179,11 +217,21 @@ export const accountApi = {
   changePassword: (currentPassword: string, newPassword: string) =>
     call('/api/auth/change-password', { currentPassword, newPassword, revokeOtherSessions: true }),
   signOut: () => call('/api/auth/sign-out', {}),
+  devicePreview: async () => {
+    const preview = await call<DevicePreview>('/api/account/merge');
+    if (!preview || !Array.isArray(preview.courses) || !Array.isArray(preview.maps))
+      throw new AccountError('INVALID_RESPONSE', accountMessage(undefined, 503), 503);
+    return preview;
+  },
+  addDeviceProgress: (puzzleIds: string[], maps: boolean) =>
+    call<{ courses: number; maps: number }>('/api/account/merge', { puzzleIds, maps }),
 };
 
 /** What an email link or Google redirect asked the Profile panel to show. */
 export type AccountLink =
-  | { kind: 'verified' | 'signed-in' | 'welcome' | 'signed-out' }
+  | { kind: 'verified' | 'signed-in' | 'welcome' | 'signed-out' | 'merged' }
+  /** Opened from the result panel: start on log in or sign up. Not a URL link. */
+  | { kind: 'save-result'; mode: 'login' | 'signup' }
   | { kind: 'reset-password'; token: string }
   | { kind: 'error'; message: string };
 
@@ -209,7 +257,13 @@ export function readAccountLink(search: string): AccountLink | null {
           message: 'This reset link is invalid or has expired. Request a new one below.',
         };
   if (error) return { kind: 'error', message: accountMessage(error) };
-  if (kind === 'verified' || kind === 'signed-in' || kind === 'welcome' || kind === 'signed-out')
+  if (
+    kind === 'verified' ||
+    kind === 'signed-in' ||
+    kind === 'welcome' ||
+    kind === 'signed-out' ||
+    kind === 'merged'
+  )
     return { kind };
   return { kind: 'error', message: accountMessage(undefined) };
 }
@@ -221,7 +275,7 @@ export function withoutAccountParams(href: string): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-/** Reloads into a fresh guest identity after signing in or out. */
-export function reloadAs(kind: 'signed-in' | 'signed-out') {
+/** Reloads so every panel reads the new guest identity or its new records. */
+export function reloadAs(kind: 'signed-in' | 'signed-out' | 'merged') {
   window.location.assign(`/?account=${kind}`);
 }

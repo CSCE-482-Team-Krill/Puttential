@@ -8,7 +8,7 @@ import {
   validUsername,
 } from '../../shared/account-rules';
 import { AccountError, accountApi, reloadAs } from '../account-api';
-import type { AccountLink, AccountState, AccountSummary } from '../account-api';
+import type { AccountLink, AccountState, AccountSummary, DevicePreview } from '../account-api';
 
 /** The Profile panel's account card: log in, create an account, or view the signed-in account. */
 
@@ -60,6 +60,13 @@ function linkNotice(link: AccountLink | null): Notice | null {
       };
     case 'signed-out':
       return { tone: 'info', text: 'Signed out. This device is playing as a guest again.' };
+    case 'merged':
+      return { tone: 'success', text: 'Guest progress added to your account.' };
+    case 'save-result':
+      return {
+        tone: 'info',
+        text: 'Log in or create an account. Then choose which guest results to add to it.',
+      };
     case 'error':
       return { tone: 'error', text: link.message };
     default:
@@ -171,7 +178,9 @@ function SignedOut({
   notice: Notice | null;
   setNotice: (notice: Notice | null) => void;
 }) {
-  const [mode, setMode] = useState<Mode>(link?.kind === 'reset-password' ? 'reset' : 'login');
+  const [mode, setMode] = useState<Mode>(
+    link?.kind === 'reset-password' ? 'reset' : link?.kind === 'save-result' ? link.mode : 'login',
+  );
   const [identifier, setIdentifier] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -194,6 +203,9 @@ function SignedOut({
       await work();
     } catch (error) {
       setNotice({ tone: 'error', text: errorText(error) });
+      // A registered email: prefill it so the Log in tab is one click away.
+      if (error instanceof AccountError && error.code === 'EMAIL_TAKEN')
+        setIdentifier(email.trim());
       if (
         error instanceof AccountError &&
         error.code === 'EMAIL_NOT_VERIFIED' &&
@@ -412,7 +424,7 @@ function SignedOut({
         <p className="account-hint">
           {sentTo?.resend
             ? `We sent a confirmation link to ${sentTo.email}. Open it to finish creating your account.`
-            : `If ${sentTo?.email ?? 'that address'} has an account, a reset link is on its way.`}{' '}
+            : `We sent a password reset link to ${sentTo?.email ?? 'your email'}.`}{' '}
           It can take a minute; check spam too.
         </p>
         <div className="account-actions">
@@ -477,18 +489,204 @@ function SignedOut({
 const providerName = (id: string) =>
   id === 'credential' ? 'email and password' : id === 'google' ? 'Google' : id;
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function courseLine(course: DevicePreview['courses'][number]) {
+  const parts = [
+    course.community ? 'Community' : (course.date ?? 'Course'),
+    course.solved ? 'Solved' : plural(course.attemptsStarted, 'start'),
+  ];
+  if (course.bestForceCost !== null) parts.push(`force ${course.bestForceCost}`);
+  return parts.join(' · ');
+}
+
+/**
+ * Guest results played on this device before logging in. The player picks
+ * which ones to add; adding moves them into the account.
+ */
+function DeviceProgress({
+  summary,
+  expanded,
+  setNotice,
+}: {
+  summary: { courses: number; maps: number };
+  expanded: boolean;
+  setNotice: (notice: Notice | null) => void;
+}) {
+  const [open, setOpen] = useState(expanded);
+  const [hidden, setHidden] = useState(false);
+  const [preview, setPreview] = useState<DevicePreview | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [maps, setMaps] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!open || preview) return;
+    let live = true;
+    setFailed(false);
+    accountApi.devicePreview().then(
+      (next) => {
+        if (!live) return;
+        setPreview(next);
+        setChosen(new Set(next.courses.map((c) => c.puzzleId)));
+        setMaps(next.maps.length > 0);
+      },
+      () => {
+        if (live) setFailed(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, preview, attempt]);
+  if (hidden) return null;
+  const what = [
+    summary.courses ? plural(summary.courses, 'course') : '',
+    summary.maps ? plural(summary.maps, 'community map') : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
+  const toggle = (id: string) =>
+    setChosen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const count = chosen.size + (maps && preview?.maps.length ? 1 : 0);
+  return (
+    <div className="account-merge" role="group" aria-labelledby="account-merge-title">
+      <h4 id="account-merge-title">Guest progress on this device</h4>
+      <p className="account-hint">
+        You played {what} here as a guest. Choose what to add to your account. If a course is in
+        both, your account keeps the better result and the earlier first solve.
+      </p>
+      {!open ? (
+        <div className="account-actions">
+          <button type="button" onClick={() => setOpen(true)}>
+            Review guest progress
+          </button>
+          <button type="button" onClick={() => setHidden(true)}>
+            Not now
+          </button>
+        </div>
+      ) : failed ? (
+        <div className="account-actions">
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+            Retry loading
+          </button>
+        </div>
+      ) : !preview ? (
+        <p className="account-hint">Loading guest progress…</p>
+      ) : (
+        <>
+          <div className="account-merge-quick" role="group" aria-label="Quick selection">
+            <button
+              type="button"
+              className="account-text-button"
+              onClick={() => {
+                setChosen(new Set(preview.courses.map((c) => c.puzzleId)));
+                setMaps(preview.maps.length > 0);
+              }}
+            >
+              Select all
+            </button>
+            <button
+              type="button"
+              className="account-text-button"
+              onClick={() => {
+                setChosen(new Set(preview.courses.filter((c) => c.today).map((c) => c.puzzleId)));
+                setMaps(false);
+              }}
+            >
+              Today only
+            </button>
+            <button
+              type="button"
+              className="account-text-button"
+              onClick={() => {
+                setChosen(new Set());
+                setMaps(false);
+              }}
+            >
+              Clear
+            </button>
+          </div>
+          <ul className="account-merge-list">
+            {preview.courses.map((course) => (
+              <li key={course.puzzleId}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={chosen.has(course.puzzleId)}
+                    onChange={() => toggle(course.puzzleId)}
+                  />
+                  <span>
+                    <strong>{course.title}</strong>
+                    <small>
+                      {courseLine(course)}
+                      {course.inAccount ? ' · also in your account' : ''}
+                    </small>
+                  </span>
+                </label>
+              </li>
+            ))}
+            {preview.maps.length > 0 && (
+              <li>
+                <label>
+                  <input type="checkbox" checked={maps} onChange={() => setMaps((v) => !v)} />
+                  <span>
+                    <strong>Community maps you published</strong>
+                    <small>{preview.maps.map((m) => m.title).join(', ')}</small>
+                  </span>
+                </label>
+              </li>
+            )}
+          </ul>
+          <div className="account-actions">
+            <button
+              type="button"
+              className="account-merge-add"
+              disabled={busy || count === 0}
+              onClick={() => {
+                setBusy(true);
+                setNotice(null);
+                accountApi.addDeviceProgress([...chosen], maps && preview.maps.length > 0).then(
+                  () => reloadAs('merged'),
+                  (error) => {
+                    setNotice({ tone: 'error', text: errorText(error) });
+                    setBusy(false);
+                  },
+                );
+              }}
+            >
+              {busy ? 'Adding…' : `Add ${plural(count, 'item')} to my account`}
+            </button>
+            <button type="button" onClick={() => setHidden(true)}>
+              Not now
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function SignedIn({
   account,
   reload,
   notice,
   setNotice,
   onUsernameSet,
+  expandDevice,
 }: {
   account: AccountSummary;
   reload: () => void;
   notice: Notice | null;
   setNotice: (notice: Notice | null) => void;
   onUsernameSet: () => Promise<void>;
+  expandDevice: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -532,6 +730,9 @@ function SignedIn({
         Signs in with {account.providers.map(providerName).join(' or ') || 'email'}. Your runs,
         progress and nickname follow this account to every device where you log in.
       </p>
+      {account.device && (
+        <DeviceProgress summary={account.device} expanded={expandDevice} setNotice={setNotice} />
+      )}
       {!account.username && (
         <AccountForm
           label="Choose a username"
@@ -666,6 +867,8 @@ export function AccountSection({
             notice={notice}
             setNotice={setNotice}
             onUsernameSet={onUsernameSet}
+            // Right after logging in, show the guest results ready to add.
+            expandDevice={link?.kind === 'signed-in' || link?.kind === 'verified'}
           />
         ) : (
           <SignedOut

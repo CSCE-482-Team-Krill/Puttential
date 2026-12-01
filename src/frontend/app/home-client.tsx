@@ -76,6 +76,8 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
   const [guestGeneration, retryGuest] = useState(0);
   // Email links and Google sign-in return to `/?account=…`; the Profile panel shows the outcome.
   const [accountLink, setAccountLink] = useState<AccountLink | null>(null);
+  // Whether this guest belongs to a signed-in account (from GET /api/me).
+  const [signedIn, setSignedIn] = useState(false);
   const accountLinkPending = useRef(false);
   const accountLinkShown = useRef(false);
   useEffect(() => {
@@ -171,11 +173,13 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
       .then((confirmed) => {
         if (controller.signal.aborted) return;
         setPlayer(confirmed);
+        setSignedIn(confirmed.signedIn === true);
         setGuestIssue('');
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
           setPlayer(null);
+          setSignedIn(false);
           setGuestIssue(e instanceof Error ? e.message : 'Competitive session unavailable.');
         }
       });
@@ -1064,6 +1068,18 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
                           retry={() => {
                             if (record) void session?.retry(record.start.requestId);
                           }}
+                          savePrompt={
+                            player && !signedIn
+                              ? {
+                                  open: (mode) => {
+                                    // Profile opens the account card in this mode; the result stays on this device's guest until added.
+                                    setAccountLink({ kind: 'save-result', mode });
+                                    setPanel('stats');
+                                  },
+                                  dismiss: () => setPanel(null),
+                                }
+                              : undefined
+                          }
                         />
                       ),
                     }

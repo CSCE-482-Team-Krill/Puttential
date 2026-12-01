@@ -11,6 +11,7 @@ export function ResultPanel({
   progress,
   compose,
   retry,
+  savePrompt,
 }: {
   legacy?: boolean;
   community?: boolean;
@@ -19,6 +20,8 @@ export function ResultPanel({
   progress: PuzzleProgress | undefined;
   compose: () => Promise<string>;
   retry: () => void;
+  /** Offered to guests who are not signed in, after a verified solve. */
+  savePrompt?: { open: (mode: 'login' | 'signup') => void; dismiss: () => void } | undefined;
 }) {
   const saved = record?.response?.state === 'saved' ? record.response.result : null;
   const metrics = saved?.metrics;
@@ -84,6 +87,30 @@ export function ResultPanel({
         </p>
       )}
       {record && record.phase !== 'terminal' && <button onClick={retry}>Retry save</button>}
+      {savePrompt && saved?.outcome === 'success' && (
+        <section className="result-save" aria-labelledby="result-save-title">
+          <h3 id="result-save-title">Save this result to an account</h3>
+          <p>
+            Log in or create an account to keep this solve on every device. You can also keep
+            playing as a guest and add it later.
+          </p>
+          <div className="result-save-actions">
+            <button
+              type="button"
+              className="result-save-primary"
+              onClick={() => savePrompt.open('login')}
+            >
+              Log in
+            </button>
+            <button type="button" onClick={() => savePrompt.open('signup')}>
+              Sign up
+            </button>
+            <button type="button" onClick={savePrompt.dismiss}>
+              Keep playing
+            </button>
+          </div>
+        </section>
+      )}
       <CopyResult compose={compose} />
       <p className="modal-footnote">
         Close this panel, then click the course, choose a force block, or choose Try again to adjust

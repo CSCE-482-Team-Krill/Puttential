@@ -2705,6 +2705,113 @@ button:disabled {
 .profile-account .account-notice-info {
   border-left-color: var(--ui-muted-decoration);
 }
+/* Guest progress that can be added to the signed-in account. */
+.account-merge {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed #a7baa1;
+  border-radius: var(--ui-r-sm);
+  background: #fbfcf7;
+}
+.account-merge-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.account-merge-list {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.modal-body .account-merge-list label {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+  background: var(--ui-white);
+  cursor: pointer;
+}
+.modal-body .account-merge-list input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--ui-green);
+}
+.account-merge-list span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.account-merge-list strong {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.account-merge-list small {
+  color: var(--ui-muted);
+  font-size: 0.78125rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.modal-body .account-actions .account-merge-add {
+  border-color: var(--ui-green);
+  background: var(--ui-green);
+  color: var(--ui-white);
+  font-weight: 700;
+}
+.modal-body .account-actions .account-merge-add:disabled {
+  border-color: var(--ui-line);
+  background: var(--ui-disabled);
+  color: var(--ui-muted);
+}
+/* Result panel: invite guests to keep a verified solve. */
+.result-save {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-turf-soft);
+  text-align: left;
+}
+.result-save h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.result-save p {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.result-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.result-save-actions button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #acc2a6;
+  border-radius: 8px;
+  color: #244b34;
+  background: #f8faf3;
+  font-weight: 600;
+}
+.result-save-actions .result-save-primary {
+  border-color: var(--ui-green);
+  background: var(--ui-green);
+  color: var(--ui-white);
+}
 .modal-body textarea {
   min-height: 180px;
   resize: vertical;
