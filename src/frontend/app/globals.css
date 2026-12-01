@@ -123,7 +123,76 @@ button:disabled {
   margin-left: auto;
   max-width: 100%;
 }
+/* The account chip and the navigation share the right side of the header. */
+.header-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+/* Narrow screens keep the header compact; the Profile icon's dot shows sign-in status. */
+.account-chip {
+  display: none;
+}
+@media (min-width: 960px) {
+  .account-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ui-space-2);
+    max-width: 220px;
+    min-height: 40px;
+    padding: 4px 14px;
+    border: 1px solid var(--ui-line);
+    border-radius: 999px;
+    background: var(--ui-white);
+    color: var(--ui-green-strong);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .account-chip-signed-in {
+    padding-left: 5px;
+    color: var(--ui-ink);
+    font-weight: 600;
+  }
+  .account-chip:hover,
+  .account-chip[aria-expanded='true'] {
+    border-color: var(--ui-secondary);
+    background: var(--ui-turf-soft);
+  }
+  .account-chip-avatar {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--ui-green);
+    color: var(--ui-white);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  .account-chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.nav-signed-in-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-green);
+  box-shadow: 0 0 0 2px var(--ui-paper);
+}
 .nav-button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2061,9 +2130,12 @@ button:disabled {
   .brand-logo {
     width: 180px;
   }
+  .header-end,
+  .main-nav {
+    flex-wrap: nowrap;
+  }
   .main-nav {
     --nav-gap: 6px;
-    flex-wrap: nowrap;
   }
   .nav-button {
     min-height: 40px;
@@ -2209,6 +2281,7 @@ button:disabled {
   .brand {
     font-size: 1.25rem;
   }
+  .header-end,
   .main-nav {
     flex-basis: 100%;
   }
@@ -2704,6 +2777,35 @@ button:disabled {
 }
 .profile-account .account-notice-info {
   border-left-color: var(--ui-muted-decoration);
+}
+/* Deleting an account: a quiet link that opens a clearly marked confirmation. */
+.modal-body .account-delete-toggle {
+  color: var(--ui-warning);
+  font-weight: 600;
+}
+.account-delete {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e3b4ad;
+  border-radius: var(--ui-r-sm);
+  background: #fdf3f1;
+}
+.modal-body form .account-danger {
+  min-height: 44px;
+  border-color: var(--ui-warning);
+  background: var(--ui-warning);
+  color: var(--ui-white);
+  font-weight: 700;
+}
+.modal-body form .account-danger:hover:enabled {
+  border-color: #8a3030;
+  background: #8a3030;
+}
+.modal-body form .account-danger:disabled {
+  border-color: var(--ui-line);
+  background: var(--ui-disabled);
+  color: var(--ui-muted);
 }
 /* Guest progress that can be added to the signed-in account. */
 .account-merge {

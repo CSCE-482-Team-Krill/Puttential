@@ -20,6 +20,7 @@ import { ColumnLabel, LEADERBOARD_TOOLTIP_TEXT } from '../leaderboard-tooltip';
 import { physicsAudio } from '../physics-audio';
 import { ReplayPlayback } from '../replay-playback';
 import type { ReplaySpeed } from '../replay-playback';
+import { publicName } from '../../shared/account-rules';
 
 function ReplayPlayer({ puzzle, replay }: { puzzle: PuzzleResponse; replay: ReplayResponse }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -153,7 +154,7 @@ function ReplayPlayer({ puzzle, replay }: { puzzle: PuzzleResponse; replay: Repl
             trail={[]}
             editingLocked
             onMoveField={() => {}}
-            ariaLabel={`Read-only replay of ${replay.player.nickname}’s solution`}
+            ariaLabel={`Read-only replay of ${publicName(replay.player)}’s solution`}
           />
           <button
             className="replay-fullscreen"
@@ -367,7 +368,7 @@ export function ReplayPanel({
   return (
     <div className="modal-stack replay-viewer">
       <h3 className="sr-only" ref={heading} tabIndex={-1}>
-        {replay?.player.nickname ?? target.nickname}’s solution
+        {publicName(replay?.player ?? target)}’s solution
       </h3>
       {puzzle.date ? (
         <time className="replay-date" dateTime={puzzle.date}>
@@ -387,7 +388,7 @@ export function ReplayPanel({
         <>
           <div className="replay-summary-wrap">
             <table className="replay-summary">
-              <caption>{replay.player.nickname}’s verified leaderboard result</caption>
+              <caption>{publicName(replay.player)}’s verified leaderboard result</caption>
               <thead>
                 <tr>
                   <th scope="col">
@@ -419,7 +420,7 @@ export function ReplayPanel({
               <tbody>
                 <tr>
                   <td>{row.rank}</td>
-                  <th scope="row">{replay.player.nickname}</th>
+                  <th scope="row">{publicName(replay.player)}</th>
                   <td>{metrics?.forceCost}</td>
                   <td>{metrics?.tileCount}</td>
                   <td>{row.firstSolveAttempts}</td>

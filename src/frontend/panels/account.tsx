@@ -62,6 +62,15 @@ function linkNotice(link: AccountLink | null): Notice | null {
       return { tone: 'info', text: 'Signed out. This device is playing as a guest again.' };
     case 'merged':
       return { tone: 'success', text: 'Guest progress added to your account.' };
+    case 'email-changed':
+      return { tone: 'success', text: 'Email updated. Use your new address to log in.' };
+    case 'google-linked':
+      return { tone: 'success', text: 'Google linked. You can also log in with Google now.' };
+    case 'deleted':
+      return {
+        tone: 'info',
+        text: 'Your account was deleted. Your results stay on leaderboards, marked as a deleted account. This device now plays as a new guest.',
+      };
     case 'save-result':
       return {
         tone: 'info',
@@ -135,6 +144,7 @@ function AccountForm({
   onSubmit,
   children,
   secondary = false,
+  danger = false,
 }: {
   label: string;
   busy: boolean;
@@ -142,6 +152,7 @@ function AccountForm({
   onSubmit: () => Promise<void>;
   children: ReactNode;
   secondary?: boolean;
+  danger?: boolean;
 }) {
   return (
     <form
@@ -155,7 +166,7 @@ function AccountForm({
     >
       {children}
       <button
-        className={secondary ? 'account-secondary' : 'account-primary'}
+        className={danger ? 'account-danger' : secondary ? 'account-secondary' : 'account-primary'}
         type="submit"
         disabled={busy}
       >
@@ -673,8 +684,11 @@ function DeviceProgress({
   );
 }
 
+type Setting = 'password' | 'email' | 'delete';
+
 function SignedIn({
   account,
+  google,
   reload,
   notice,
   setNotice,
@@ -682,6 +696,8 @@ function SignedIn({
   expandDevice,
 }: {
   account: AccountSummary;
+  /** Google sign-in is configured here, so it can be linked. */
+  google: boolean;
   reload: () => void;
   notice: Notice | null;
   setNotice: (notice: Notice | null) => void;
@@ -689,10 +705,21 @@ function SignedIn({
   expandDevice: boolean;
 }) {
   const [busy, setBusy] = useState(false);
-  const [changing, setChanging] = useState(false);
+  const [open, setOpen] = useState<Setting | null>(null);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [chosen, setChosen] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const toggle = (setting: Setting) => {
+    setOpen((value) => (value === setting ? null : setting));
+    setCurrent('');
+    setNext('');
+    setNewEmail('');
+    setConfirmPassword('');
+    setNotice(null);
+  };
+  const linkable = google && !account.providers.includes('google');
   const name = account.displayUsername ?? account.username;
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -761,7 +788,7 @@ function SignedIn({
           />
         </AccountForm>
       )}
-      {changing && (
+      {open === 'password' && (
         <AccountForm
           label="Change password"
           busy={busy}
@@ -773,9 +800,7 @@ function SignedIn({
                 ? invalid('New passwords need 8–128 characters.')
                 : run(async () => {
                     await accountApi.changePassword(current, next);
-                    setChanging(false);
-                    setCurrent('');
-                    setNext('');
+                    toggle('password');
                     setNotice({
                       tone: 'success',
                       text: 'Password updated. Your other devices were signed out.',
@@ -804,10 +829,108 @@ function SignedIn({
           />
         </AccountForm>
       )}
+      {open === 'email' && (
+        <AccountForm
+          label="Change email"
+          busy={busy}
+          submit="Send confirmation link"
+          onSubmit={() => {
+            const address = newEmail.trim();
+            return !validEmail(address)
+              ? invalid('Enter a valid email address.')
+              : address.toLowerCase() === account.email.toLowerCase()
+                ? invalid('That is already your email.')
+                : run(async () => {
+                    await accountApi.changeEmail(address);
+                    toggle('email');
+                    setNotice({
+                      tone: 'success',
+                      text: `We sent a confirmation link to ${address}. Your email changes after you open it.`,
+                    });
+                  });
+          }}
+        >
+          <Field
+            label="New email"
+            type="email"
+            inputMode="email"
+            name="email"
+            autoComplete="email"
+            value={newEmail}
+            onChange={setNewEmail}
+            maxLength={254}
+            hint="We email a link to the new address. Until you open it, you keep your current email."
+          />
+        </AccountForm>
+      )}
+      {open === 'delete' && (
+        <div className="account-delete" role="group" aria-labelledby="account-delete-title">
+          <h4 id="account-delete-title">Delete account</h4>
+          <p className="account-hint">
+            This removes your email address, your ways to log in and your sessions, and cannot be
+            undone. Your results stay on leaderboards under your nickname, marked “(account
+            deleted)”, and courses you published stay in Community. This device will play as a new
+            guest.
+          </p>
+          <AccountForm
+            label="Delete account"
+            busy={busy}
+            danger
+            submit="Delete my account"
+            onSubmit={() =>
+              account.hasPassword && !confirmPassword
+                ? invalid('Enter your password to delete your account.')
+                : run(async () => {
+                    await accountApi.deleteAccount(
+                      account.hasPassword ? confirmPassword : undefined,
+                    );
+                    reloadAs('deleted');
+                  })
+            }
+          >
+            {account.hasPassword ? (
+              <Field
+                label="Password"
+                type="password"
+                name="delete-password"
+                autoComplete="current-password"
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                maxLength={128}
+              />
+            ) : (
+              <p className="account-hint">
+                For your security, this works within a day of logging in. If it does not, log out,
+                log in with Google again, and come back here.
+              </p>
+            )}
+          </AccountForm>
+        </div>
+      )}
       <div className="account-actions">
         {account.hasPassword && (
-          <button type="button" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
-            {changing ? 'Cancel password change' : 'Change password'}
+          <button
+            type="button"
+            aria-expanded={open === 'password'}
+            onClick={() => toggle('password')}
+          >
+            {open === 'password' ? 'Cancel password change' : 'Change password'}
+          </button>
+        )}
+        <button type="button" aria-expanded={open === 'email'} onClick={() => toggle('email')}>
+          {open === 'email' ? 'Cancel email change' : 'Change email'}
+        </button>
+        {linkable && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                window.location.assign(await accountApi.linkGoogle());
+              })
+            }
+          >
+            Link Google
           </button>
         )}
         <button
@@ -823,6 +946,14 @@ function SignedIn({
           Log out
         </button>
       </div>
+      <button
+        type="button"
+        className="account-text-button account-delete-toggle"
+        aria-expanded={open === 'delete'}
+        onClick={() => toggle('delete')}
+      >
+        {open === 'delete' ? 'Keep my account' : 'Delete account…'}
+      </button>
     </>
   );
 }
@@ -863,6 +994,7 @@ export function AccountSection({
         (signedIn && !resetting ? (
           <SignedIn
             account={signedIn}
+            google={handle.state.features.google}
             reload={handle.reload}
             notice={notice}
             setNotice={setNotice}

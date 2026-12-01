@@ -67,6 +67,9 @@ const MESSAGES: Record<string, string> = {
   TOKEN_EXPIRED: 'This link has expired. Request a new one.',
   EMAIL_QUOTA: 'Account email is paused until tomorrow. Please try again later.',
   CREDENTIAL_ACCOUNT_NOT_FOUND: 'This account signs in with Google and has no password yet.',
+  SESSION_EXPIRED: 'For your security, log out and log in again, then try again.',
+  USER_NOT_FOUND: 'This account no longer exists.',
+  INVALID_USER: 'Open this link in the browser where you are logged in to that account.',
   ACCOUNT_SERVICE_UNAVAILABLE: 'Accounts are unavailable right now. Guest play still works.',
   // Google sign-in redirect errors.
   account_not_linked:
@@ -78,6 +81,10 @@ const MESSAGES: Record<string, string> = {
   state_mismatch: 'Google sign-in expired. Please try again.',
   state_invalid: 'Google sign-in expired. Please try again.',
   please_restart_the_process: 'Google sign-in expired. Please try again.',
+  // Linking Google to a signed-in account.
+  account_already_linked_to_different_user:
+    'This Google account already belongs to another Puttential account.',
+  unable_to_link_account: 'Google could not be linked. Please try again.',
 };
 
 const OWN_CODES = new Set([
@@ -160,6 +167,8 @@ export const ACCOUNT_RETURN = {
   welcome: '/?account=welcome',
   error: '/?account=error',
   resetPassword: '/?account=reset-password',
+  emailChanged: '/?account=email-changed',
+  googleLinked: '/?account=google-linked',
 } as const;
 
 export const accountApi = {
@@ -217,6 +226,25 @@ export const accountApi = {
   changePassword: (currentPassword: string, newPassword: string) =>
     call('/api/auth/change-password', { currentPassword, newPassword, revokeOtherSessions: true }),
   signOut: () => call('/api/auth/sign-out', {}),
+  /** Emails a confirmation link to the new address; the email changes when it is opened. */
+  changeEmail: (newEmail: string) =>
+    call('/api/auth/change-email', {
+      newEmail: newEmail.trim(),
+      callbackURL: ACCOUNT_RETURN.emailChanged,
+    }),
+  /** Returns Google's URL; Google sends the player back to link it to this account. */
+  linkGoogle: async () => {
+    const result = await call<{ url?: unknown }>('/api/auth/link-social', {
+      provider: 'google',
+      callbackURL: ACCOUNT_RETURN.googleLinked,
+      errorCallbackURL: ACCOUNT_RETURN.error,
+    });
+    if (typeof result.url !== 'string')
+      throw new AccountError('INVALID_RESPONSE', accountMessage(undefined, 503), 503);
+    return result.url;
+  },
+  /** Accounts with a password confirm with it; Google-only accounts need a recent log in. */
+  deleteAccount: (password?: string) => call('/api/auth/delete-user', password ? { password } : {}),
   devicePreview: async () => {
     const preview = await call<DevicePreview>('/api/account/merge');
     if (!preview || !Array.isArray(preview.courses) || !Array.isArray(preview.maps))
@@ -229,7 +257,17 @@ export const accountApi = {
 
 /** What an email link or Google redirect asked the Profile panel to show. */
 export type AccountLink =
-  | { kind: 'verified' | 'signed-in' | 'welcome' | 'signed-out' | 'merged' }
+  | {
+      kind:
+        | 'verified'
+        | 'signed-in'
+        | 'welcome'
+        | 'signed-out'
+        | 'merged'
+        | 'email-changed'
+        | 'google-linked'
+        | 'deleted';
+    }
   /** Opened from the result panel: start on log in or sign up. Not a URL link. */
   | { kind: 'save-result'; mode: 'login' | 'signup' }
   | { kind: 'reset-password'; token: string }
@@ -249,6 +287,14 @@ export function readAccountLink(search: string): AccountLink | null {
       kind: 'error',
       message: 'This confirmation link is invalid or has expired. Log in to get a new one.',
     };
+  if (kind === 'email-changed' && error)
+    return {
+      kind: 'error',
+      message:
+        error === 'INVALID_USER'
+          ? accountMessage(error)
+          : 'This email change link is invalid or has expired. Request a new one from your Profile.',
+    };
   if (kind === 'reset-password')
     return token && !error
       ? { kind: 'reset-password', token }
@@ -262,7 +308,10 @@ export function readAccountLink(search: string): AccountLink | null {
     kind === 'signed-in' ||
     kind === 'welcome' ||
     kind === 'signed-out' ||
-    kind === 'merged'
+    kind === 'merged' ||
+    kind === 'email-changed' ||
+    kind === 'google-linked' ||
+    kind === 'deleted'
   )
     return { kind };
   return { kind: 'error', message: accountMessage(undefined) };
@@ -276,6 +325,6 @@ export function withoutAccountParams(href: string): string {
 }
 
 /** Reloads so every panel reads the new guest identity or its new records. */
-export function reloadAs(kind: 'signed-in' | 'signed-out' | 'merged') {
+export function reloadAs(kind: 'signed-in' | 'signed-out' | 'merged' | 'deleted') {
   window.location.assign(`/?account=${kind}`);
 }

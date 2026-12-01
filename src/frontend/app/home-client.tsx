@@ -39,6 +39,7 @@ import { markTutorialSeen, shouldOpenTutorial, Tutorial } from '../tutorial';
 import { NoticeToast } from '../notice-toast';
 import { LeaderboardTooltip } from '../leaderboard-tooltip';
 import { SiteFooter } from '../site-footer';
+import { AccountChip } from '../account-chip';
 
 const EmbeddedEditor = dynamic(() => import('../embedded-editor'), {
   ssr: false,
@@ -79,6 +80,8 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
   const [accountLink, setAccountLink] = useState<AccountLink | null>(null);
   // Whether this guest belongs to a signed-in account (from GET /api/me).
   const [signedIn, setSignedIn] = useState(false);
+  /** The signed-in account's `@username` or email, for the header. */
+  const [accountName, setAccountName] = useState<string | null>(null);
   const accountLinkPending = useRef(false);
   const accountLinkShown = useRef(false);
   useEffect(() => {
@@ -175,12 +178,14 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
         if (controller.signal.aborted) return;
         setPlayer(confirmed);
         setSignedIn(confirmed.signedIn === true);
+        setAccountName(confirmed.signedIn === true ? (confirmed.account ?? null) : null);
         setGuestIssue('');
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
           setPlayer(null);
           setSignedIn(false);
+          setAccountName(null);
           setGuestIssue(e instanceof Error ? e.message : 'Competitive session unavailable.');
         }
       });
@@ -695,54 +700,66 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
         >
           <BrandLogo />
         </button>
-        <nav className="main-nav" aria-label="Main navigation">
-          {[
-            { label: 'Panels', items: nav.slice(0, -2), className: 'nav-panel-group' },
-            { label: 'Destinations', items: nav.slice(-2), className: 'nav-view-group' },
-          ].map((group) => (
-            <div
-              className={`nav-group ${group.className}`}
-              role="group"
-              aria-label={group.label}
-              key={group.label}
-            >
-              {group.items.map(({ name, label, icon }) => (
-                <LeaderboardTooltip content={label} className="nav-tooltip" key={name}>
-                  {(tooltipProps) =>
-                    name === 'editor' || name === 'community' ? (
-                      <button
-                        className={`nav-button ${view === name ? 'active' : ''}`}
-                        aria-pressed={view === name}
-                        aria-current={view === name ? 'page' : undefined}
-                        aria-controls={`${name}-view`}
-                        aria-label={label}
-                        disabled={startingPlay}
-                        onClick={() => {
-                          if (view === name && name === 'community') return;
-                          void showView(view === name ? 'game' : name);
-                        }}
-                        {...tooltipProps}
-                      >
-                        <Icon name={icon} size={20} />
-                      </button>
-                    ) : (
-                      <button
-                        className={`nav-button ${panel === name ? 'active' : ''}`}
-                        aria-expanded={panel === name}
-                        aria-label={label}
-                        disabled={name === 'leaderboard' && (loading || !context)}
-                        onClick={() => setPanel(name)}
-                        {...tooltipProps}
-                      >
-                        <Icon name={icon} size={20} />
-                      </button>
-                    )
-                  }
-                </LeaderboardTooltip>
-              ))}
-            </div>
-          ))}
-        </nav>
+        <div className="header-end">
+          {player && (
+            <AccountChip
+              name={signedIn ? (accountName ?? 'your account') : null}
+              expanded={panel === 'stats'}
+              onOpen={() => setPanel('stats')}
+            />
+          )}
+          <nav className="main-nav" aria-label="Main navigation">
+            {[
+              { label: 'Panels', items: nav.slice(0, -2), className: 'nav-panel-group' },
+              { label: 'Destinations', items: nav.slice(-2), className: 'nav-view-group' },
+            ].map((group) => (
+              <div
+                className={`nav-group ${group.className}`}
+                role="group"
+                aria-label={group.label}
+                key={group.label}
+              >
+                {group.items.map(({ name, label, icon }) => (
+                  <LeaderboardTooltip content={label} className="nav-tooltip" key={name}>
+                    {(tooltipProps) =>
+                      name === 'editor' || name === 'community' ? (
+                        <button
+                          className={`nav-button ${view === name ? 'active' : ''}`}
+                          aria-pressed={view === name}
+                          aria-current={view === name ? 'page' : undefined}
+                          aria-controls={`${name}-view`}
+                          aria-label={label}
+                          disabled={startingPlay}
+                          onClick={() => {
+                            if (view === name && name === 'community') return;
+                            void showView(view === name ? 'game' : name);
+                          }}
+                          {...tooltipProps}
+                        >
+                          <Icon name={icon} size={20} />
+                        </button>
+                      ) : (
+                        <button
+                          className={`nav-button ${panel === name ? 'active' : ''}`}
+                          aria-expanded={panel === name}
+                          aria-label={label}
+                          disabled={name === 'leaderboard' && (loading || !context)}
+                          onClick={() => setPanel(name)}
+                          {...tooltipProps}
+                        >
+                          <Icon name={icon} size={20} />
+                          {name === 'stats' && signedIn && (
+                            <span className="nav-signed-in-dot" aria-hidden="true" />
+                          )}
+                        </button>
+                      )
+                    }
+                  </LeaderboardTooltip>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
       </header>
       <main className="dashboard" hidden={view !== 'game'}>
         {!context && (
