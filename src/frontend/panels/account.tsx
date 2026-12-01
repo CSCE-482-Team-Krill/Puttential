@@ -273,8 +273,8 @@ function SignedOut({
           Forgot password?
         </button>
         <p className="account-hint">
-          Logging in switches this device to your account’s progress. The guest progress on this
-          device returns when you log out.
+          After you log in, you can choose which guest results from this device to add to your
+          account.
         </p>
       </>
     );

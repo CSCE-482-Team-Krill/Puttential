@@ -38,6 +38,7 @@ import { shareResult } from '../share-result';
 import { markTutorialSeen, shouldOpenTutorial, Tutorial } from '../tutorial';
 import { NoticeToast } from '../notice-toast';
 import { LeaderboardTooltip } from '../leaderboard-tooltip';
+import { SiteFooter } from '../site-footer';
 
 const EmbeddedEditor = dynamic(() => import('../embedded-editor'), {
   ssr: false,
@@ -980,6 +981,7 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
           <EmbeddedEditor active={view === 'editor'} onExit={() => void showView('game')} />
         </section>
       )}
+      {view !== 'editor' && <SiteFooter />}
       {panel && (
         <Modal
           key={`${panel}/${context?.key ?? 'loading'}/${player?.id ?? 'guest'}`}

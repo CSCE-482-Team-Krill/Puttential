@@ -3092,3 +3092,73 @@ button:disabled {
   min-height: 80px;
   resize: vertical;
 }
+
+/* Site footer and privacy policy. Google sign-in requires the home page to describe the
+   game and link the privacy policy. */
+.site-footer {
+  max-width: 1440px;
+  margin: var(--ui-space-4) auto 0;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.site-footer p {
+  margin: 0;
+}
+.site-footer a {
+  color: var(--ui-green-strong);
+  font-weight: 700;
+}
+.legal-page article {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: var(--ui-space-4) var(--ui-space-2) var(--ui-space-8);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.legal-page h1 {
+  margin: var(--ui-space-1) 0 0;
+  font-size: 1.75rem;
+}
+.legal-page h2 {
+  margin: var(--ui-space-8) 0 var(--ui-space-2);
+  font-size: 1.15rem;
+}
+.legal-page p,
+.legal-page ul {
+  margin: 0 0 var(--ui-space-3);
+}
+.legal-page ul {
+  padding-left: 1.25rem;
+}
+.legal-page li + li {
+  margin-top: var(--ui-space-1);
+}
+.legal-page a {
+  color: var(--ui-green-strong);
+}
+.legal-page code {
+  font-size: 0.9em;
+}
+.legal-updated {
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+}
+/* The landscape shell fixes the page to the viewport: the policy scrolls inside its frame and
+   the footer shrinks to one line under the course. */
+.dashboard.legal-page {
+  overflow-y: auto;
+}
+@media (min-width: 960px) and (orientation: landscape) {
+  .site-footer {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: none;
+    margin-top: 4px;
+    padding: 2px 8px 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+}
