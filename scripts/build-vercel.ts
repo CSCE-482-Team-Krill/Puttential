@@ -3,11 +3,14 @@ import path from 'node:path';
 
 type BuildStep = 'generate' | 'build' | 'migrate' | 'publish' | 'check';
 
+/** Accounts cannot sign anyone in or send email without these. */
+export const ACCOUNT_KEYS = ['BETTER_AUTH_SECRET', 'RESEND_API_KEY'] as const;
+
 /** Only a Vercel Production release may maintain the production database. */
 export function vercelBuildSteps(env: NodeJS.ProcessEnv): BuildStep[] {
   const steps: BuildStep[] = ['generate', 'build'];
   if (env.VERCEL !== '1' || env.VERCEL_ENV !== 'production') return steps;
-  for (const key of ['DATABASE_URL', 'APP_ORIGIN', 'CRON_SECRET']) {
+  for (const key of ['DATABASE_URL', 'APP_ORIGIN', 'CRON_SECRET', ...ACCOUNT_KEYS]) {
     if (!env[key]?.trim()) throw new Error(`Production release requires ${key}.`);
   }
   // Compile first. A failed build must not change the live database.

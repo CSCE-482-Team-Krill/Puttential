@@ -6,6 +6,7 @@ import { centralDateString, centralMidnight, shiftDate, nextDailyAt } from './pu
 import { parseLevel } from '../game';
 import { validatePlacement, replayRun } from '../game/run-evaluation';
 import { replayAccess } from './replay-access';
+import { hasAccountSession } from './account-cookies';
 import {
   validDate,
   validNickname,
@@ -59,13 +60,32 @@ const cookie = (r: Request) =>
     .map((v) => v.trim())
     .find((v) => v.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1);
+/**
+ * The guest this request plays as. A signed-in account always uses its own
+ * guest; otherwise the device's anonymous guest cookie decides. A guest owned
+ * by an account is never reachable through the cookie alone, so signing out
+ * returns the device to an anonymous guest.
+ */
 export async function currentGuest(request: Request, expected?: unknown): Promise<Guest> {
-  const token = cookie(request);
-  const guest =
-    token && /^[a-f0-9]{64}$/.test(token)
-      ? await prisma.guest.findUnique({ where: { sessionHash: hash(token) } })
-      : null;
-  if (!guest || guest.expiresAt <= new Date())
+  let guest: Guest | null = null;
+  // Skip Better Auth entirely unless a session cookie is present.
+  if (hasAccountSession(request.headers.get('cookie')))
+    guest = await (await import('./account-guest')).accountGuest(request);
+  if (!guest) {
+    const token = cookie(request);
+    const found =
+      token && /^[a-f0-9]{64}$/.test(token)
+        ? await prisma.guest.findUnique({
+            where: { sessionHash: hash(token) },
+            include: { account: { select: { id: true } } },
+          })
+        : null;
+    if (found && !found.account && found.expiresAt > new Date()) {
+      const { account: _owner, ...anonymous } = found;
+      guest = anonymous;
+    }
+  }
+  if (!guest)
     return fail(401, 'GUEST_REQUIRED', 'Your guest session expired. Refresh to reconnect.');
   if (expected !== undefined && expected !== guest.id)
     return fail(409, 'GUEST_CHANGED', 'Your guest session changed. Refresh to reconnect.');

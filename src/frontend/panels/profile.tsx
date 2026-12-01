@@ -1,12 +1,16 @@
 'use client';
 import { useState } from 'react';
 import type { Player, PuzzleProgress } from '../../shared/puzzle-contracts';
+import type { AccountLink } from '../account-api';
 import { puzzleApi } from '../api';
+import { AccountSection, useAccount } from './account';
 import { LeaderboardTooltip } from '../leaderboard-tooltip';
 import { validNickname } from '../response-validation';
 
 const NICKNAME_STORAGE_HELP =
-  'Your guest nickname is saved with this browser’s session cookie. Clearing cookies loses access; cross-device recovery is unavailable.';
+  'Your guest nickname is saved with this browser’s session cookie. Clearing cookies loses access; log in to an account to keep it across devices.';
+const ACCOUNT_NICKNAME_HELP =
+  'Your nickname is what leaderboards show. It is saved to your account, so it follows you to every device where you log in.';
 
 export function ProfilePanel({
   player,
@@ -14,16 +18,21 @@ export function ProfilePanel({
   update,
   retry,
   memoryOnly,
+  accountLink,
 }: {
   player: Player | null;
   progress: PuzzleProgress | undefined;
   update: (player: Player) => void;
   retry: () => void;
   memoryOnly: boolean;
+  /** Set when an email link or Google sign-in opened this panel. */
+  accountLink: AccountLink | null;
 }) {
   const [name, setName] = useState(player?.nickname ?? '');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const account = useAccount(!!player);
+  const signedIn = !!account.state?.account;
   if (!player)
     return (
       <>
@@ -38,6 +47,21 @@ export function ProfilePanel({
           Progress recovery unavailable after refresh. Keep this page open to retry pending saves.
         </p>
       )}
+      <AccountSection
+        handle={account}
+        link={accountLink}
+        onUsernameSet={async () => {
+          // Setting a first username can replace a generated nickname; show the new one.
+          try {
+            const confirmed = (await puzzleApi.me()).player;
+            if (confirmed.id !== player.id) return retry();
+            update(confirmed);
+            setName((current) => (current === player.nickname ? confirmed.nickname : current));
+          } catch {
+            /* The nickname form still works; a refresh shows the new name. */
+          }
+        }}
+      />
       <form
         className="profile-nickname-form"
         onSubmit={async (e) => {
@@ -69,7 +93,10 @@ export function ProfilePanel({
       >
         <div className="profile-nickname-label">
           <label htmlFor="profile-nickname">Nickname</label>
-          <LeaderboardTooltip content={NICKNAME_STORAGE_HELP} className="profile-help">
+          <LeaderboardTooltip
+            content={signedIn ? ACCOUNT_NICKNAME_HELP : NICKNAME_STORAGE_HELP}
+            className="profile-help"
+          >
             {(tooltipProps) => (
               <button type="button" aria-label="About guest nickname storage" {...tooltipProps}>
                 ?

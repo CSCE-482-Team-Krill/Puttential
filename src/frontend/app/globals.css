@@ -2480,6 +2480,231 @@ button:disabled {
 .profile-course-stats p {
   margin: 0;
 }
+/* Account card in the Profile panel. */
+.profile-account {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-white);
+}
+.profile-account h3,
+.profile-account h4 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.account-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.profile-account .account-hint {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.account-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-turf-soft);
+}
+.modal-body .account-switch button {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-weight: 700;
+}
+.modal-body .account-switch button[aria-pressed='true'] {
+  border-color: var(--ui-line);
+  background: var(--ui-white);
+  color: var(--ui-green-strong);
+  box-shadow: var(--ui-shadow-frame);
+}
+.modal-body form.account-form {
+  gap: 10px;
+}
+.modal-body .account-field {
+  gap: 4px;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.account-field-hint {
+  color: var(--ui-muted);
+  font-size: 0.78125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.modal-body form .account-primary {
+  min-height: 44px;
+  border-color: var(--ui-green);
+  background: var(--ui-green);
+  color: var(--ui-white);
+  font-weight: 700;
+}
+.modal-body form .account-primary:hover:enabled {
+  border-color: var(--ui-green-strong);
+  background: var(--ui-green-strong);
+}
+.modal-body form .account-secondary {
+  justify-self: start;
+  font-weight: 700;
+}
+.modal-body form .account-primary:disabled {
+  border-color: var(--ui-line);
+  background: var(--ui-disabled);
+  color: var(--ui-muted);
+}
+.modal-body .account-text-button {
+  justify-self: start;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ui-green-strong);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.account-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ui-muted);
+  font-size: 0.78125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.account-divider::before,
+.account-divider::after {
+  flex: 1;
+  height: 1px;
+  background: var(--ui-line);
+  content: '';
+}
+.modal-body .account-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #a7baa1;
+  border-radius: 8px;
+  background: var(--ui-white);
+  color: var(--ui-ink);
+  font-weight: 700;
+}
+.modal-body .account-google:hover:enabled {
+  background: var(--ui-turf-soft);
+}
+.account-google-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--ui-line);
+  border-radius: 50%;
+  color: var(--ui-green-strong);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.modal-body .account-actions button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #acc2a6;
+  border-radius: 8px;
+  color: #244b34;
+  background: #f8faf3;
+}
+.modal-body .account-actions button:hover:enabled {
+  background: var(--ui-turf-soft);
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.account-avatar {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ui-green);
+  color: var(--ui-white);
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+.account-identity-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.account-identity-text p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.8125rem;
+}
+.account-email {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ui-turf);
+  color: var(--ui-green-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.account-badge-warn {
+  background: #fbe9e7;
+  color: var(--ui-warning);
+}
+.account-sent {
+  display: grid;
+  gap: 8px;
+}
+.profile-account .account-notice {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 4px solid var(--ui-green);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-turf-soft);
+  color: var(--ui-ink);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.profile-account .account-notice-error {
+  border-left-color: var(--ui-warning);
+  background: #fbe9e7;
+}
+.profile-account .account-notice-info {
+  border-left-color: var(--ui-muted-decoration);
+}
 .modal-body textarea {
   min-height: 180px;
   resize: vertical;

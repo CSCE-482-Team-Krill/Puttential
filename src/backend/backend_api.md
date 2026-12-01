@@ -61,3 +61,28 @@ Community replays are available immediately after publication. Publishing an
 author proof does not submit a ranked player run. The community leaderboard
 migration backfills existing maps without changing their public URLs or adding
 them to the daily calendar.
+
+# Accounts
+
+Accounts use [Better Auth](https://www.better-auth.com/) 1.7.20 inside the Next.js app; there is no separate auth server. `src/backend/auth.ts` configures it, `/api/auth/*` is its handler and `/api/account` summarizes the signed-in account for the Profile panel. Tables: `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications` (migration `20261129000000_accounts`).
+
+| Method | Path                              | Behavior                                                                                      |
+| ------ | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| POST   | /api/auth/sign-up/email           | `{ name, username, email, password, callbackURL }`; sends a confirmation link, no session yet |
+| POST   | /api/auth/sign-in/email           | `{ email, password }`; unconfirmed emails get 403 EMAIL_NOT_VERIFIED and a new link           |
+| POST   | /api/auth/sign-in/username        | `{ username, password }`; usernames are case-insensitive                                      |
+| POST   | /api/auth/sign-in/social          | `{ provider: 'google', callbackURL, errorCallbackURL }` returns the Google URL                |
+| GET    | /api/auth/verify-email?token=...  | Confirms the email, signs in and redirects to `/?account=verified`                            |
+| POST   | /api/auth/send-verification-email | `{ email, callbackURL }` resends the confirmation link                                        |
+| POST   | /api/auth/request-password-reset  | `{ email, redirectTo }`; always 200, emails only existing accounts                            |
+| POST   | /api/auth/reset-password          | `{ token, newPassword }`; signs out every session                                             |
+| POST   | /api/auth/update-user             | `{ username, displayUsername }`; a username can be set once (Google accounts start without)   |
+| POST   | /api/auth/change-password         | `{ currentPassword, newPassword, revokeOtherSessions }`                                       |
+| POST   | /api/auth/sign-out                | Clears the session cookies                                                                    |
+| GET    | /api/account                      | `{ account: null \| AccountSummary, features: { email, google } }`; refreshes session cookies |
+
+Better Auth checks the Origin against `APP_ORIGIN` (`BETTER_AUTH_URL` overrides it), returns `{ code, message }` errors, and in production rate-limits through `api_rate_limits`. Sign-up, resend and reset requests are limited further because each sends email; mail also stops at 5 per address per hour and 90 per day for the whole site (Resend's free plan allows 100).
+
+**Accounts own guests.** Every run, progress row and leaderboard entry still belongs to a guest. `auth_users.guest_id` links an account to exactly one guest; `/api/me` and every guest endpoint use that guest while a session cookie is valid. A new account adopts the anonymous guest of the device that created it (`pending_guest_id`) on its first signed-in request; signing in to an existing account switches to the account's guest and leaves the device's anonymous guest untouched. A guest owned by an account is unreachable through the `puttential_guest` cookie alone, so signing out returns the device to its own anonymous guest or a new one. If a generated `Player xxxxxx` nickname is still in use, linking replaces it with the username. Guest-owned writes keep the `expectedGuestId` check.
+
+Configuration: `BETTER_AUTH_SECRET` (required in production), `RESEND_API_KEY` (required in production; without it, development prints links in the terminal), optional `EMAIL_FROM`, `EMAIL_REPLY_TO`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Accounts are not configured for Preview deployments; there the Profile panel reports them unavailable and guest play continues.

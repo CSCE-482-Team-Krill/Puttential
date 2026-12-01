@@ -26,6 +26,8 @@ import { validDate } from '../response-validation';
 import { ArchivePanel } from '../panels/archive';
 import { LeaderboardPanel } from '../panels/leaderboard';
 import { ProfilePanel } from '../panels/profile';
+import { readAccountLink, withoutAccountParams } from '../account-api';
+import type { AccountLink } from '../account-api';
 import { ResultPanel } from '../panels/result';
 import { RunsPanel } from '../panels/runs';
 import { CommunityPanel } from '../panels/community';
@@ -72,6 +74,23 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
   playerRef.current = player;
   const [guestIssue, setGuestIssue] = useState('');
   const [guestGeneration, retryGuest] = useState(0);
+  // Email links and Google sign-in return to `/?account=…`; the Profile panel shows the outcome.
+  const [accountLink, setAccountLink] = useState<AccountLink | null>(null);
+  const accountLinkPending = useRef(false);
+  const accountLinkShown = useRef(false);
+  useEffect(() => {
+    const link = readAccountLink(window.location.search);
+    if (!link) return;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      withoutAccountParams(window.location.href),
+    );
+    accountLinkPending.current = true;
+    setAccountLink(link);
+    // Show the account result first; the tutorial still opens on a later visit.
+    setTutorialOpen(false);
+  }, []);
   const reconcileGuest = useCallback(() => {
     setPlayer(null);
     retryGuest((n) => n + 1);
@@ -162,6 +181,20 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
       });
     return () => controller.abort();
   }, [guestGeneration]);
+  useEffect(() => {
+    // Open Profile once the guest session settles, so it does not flash "unavailable".
+    if (!accountLinkPending.current || (!player && !guestIssue)) return;
+    accountLinkPending.current = false;
+    setPanel('stats');
+  }, [accountLink, player, guestIssue]);
+  useEffect(() => {
+    if (panel === 'stats') accountLinkShown.current = true;
+    else if (accountLinkShown.current) {
+      // The link's message is shown once; reopening Profile starts fresh.
+      accountLinkShown.current = false;
+      setAccountLink(null);
+    }
+  }, [panel]);
   useEffect(() => {
     if (!player || !storageReady) return;
     void sessionRef.current
@@ -1014,6 +1047,7 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
                         }
                         retry={reconcileGuest}
                         memoryOnly={recoveryLimited}
+                        accountLink={accountLink}
                       />
                     ),
                   }

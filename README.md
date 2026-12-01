@@ -69,7 +69,15 @@ Set the Vercel project's **Root Directory** to `src/frontend`, with **Next.js** 
 
 The checked-in `src/frontend/vercel.json` runs `npm run build`; its `prebuild` generates the ignored Prisma Client before Next.js compiles API routes. Use the root npm workspace lockfile and the default install command. Keep the Output Directory at its Next.js default (`.next`).
 
-Set `DATABASE_URL` in Vercel's Preview and Production environments to separate hosted PostgreSQL databases. Set `APP_ORIGIN=https://puttential.vercel.app` in Production, and the corresponding exact preview origin in Preview. Builds do not require a live database; the API needs it at runtime. Run migrations and seed dated courses against that database separately, rather than modifying it during preview builds.
+Set `DATABASE_URL` in Vercel's Preview and Production environments to separate hosted PostgreSQL databases. Set `APP_ORIGIN=https://puttential.app` in Production, and the corresponding exact preview origin in Preview. Builds do not require a live database; the API needs it at runtime. Run migrations and seed dated courses against that database separately, rather than modifying it during preview builds.
+
+## Accounts
+
+Players can stay guests or open **Profile** to log in. Accounts support email and password (with a confirmation email and password reset), login by email or username, and optional Google sign-in. They are built on Better Auth inside the same Next.js app; see [the API notes](src/backend/backend_api.md#accounts).
+
+Local development needs no extra services: `npm run game` prints confirmation and reset links in its terminal when `RESEND_API_KEY` is unset. Open the app at `http://127.0.0.1:3000` (not `localhost`) so cookies and Google redirects match. To try Google locally, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env` and register `http://127.0.0.1:3000/api/auth/callback/google` as an authorized redirect URI.
+
+Vercel Production requires `BETTER_AUTH_SECRET` and `RESEND_API_KEY` (the release build stops without them); Google sign-in also needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and the redirect URI `https://puttential.app/api/auth/callback/google`. Preview deployments do not configure accounts.
 
 ## Frontend polish and local design review
 

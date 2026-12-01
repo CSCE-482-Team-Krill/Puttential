@@ -41,6 +41,7 @@
     "@dimforge/rapier2d-compat": "0.20.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
+    "better-auth": "1.7.20",
     "canonicalize": "2.1.0",
     "dotenv": "^18.0.4",
     "jsonc-parser": "3.3.1",

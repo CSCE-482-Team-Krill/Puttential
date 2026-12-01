@@ -68,8 +68,83 @@ model Guest {
   runs              CompetitiveRun[]
   progress          GuestProgress[]
   communityMaps     CommunityMap[]
+  account           AuthUser?
 
   @@map("guests")
+}
+
+// =========================
+// Accounts (Better Auth)
+// =========================
+// Better Auth reads and writes these four models through its Prisma adapter.
+// Field names follow Better Auth's defaults; columns use this schema's snake_case.
+
+model AuthUser {
+  id              String        @id
+  name            String
+  email           String        @unique
+  emailVerified   Boolean       @default(false) @map("email_verified")
+  image           String?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  username        String?       @unique
+  displayUsername String?       @map("display_username")
+  // The guest identity that records this account's runs, progress and nickname.
+  guestId         String?       @unique @map("guest_id")
+  guest           Guest?        @relation(fields: [guestId], references: [id], onDelete: SetNull)
+  // The anonymous guest on the device that created the account, adopted at first sign-in.
+  pendingGuestId  String?       @map("pending_guest_id")
+  sessions        AuthSession[]
+  accounts        AuthAccount[]
+
+  @@map("auth_users")
+}
+
+model AuthSession {
+  id        String   @id
+  expiresAt DateTime @map("expires_at")
+  token     String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+model AuthAccount {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("auth_accounts")
+}
+
+model AuthVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("auth_verifications")
 }
 
 model CommunityMap {
