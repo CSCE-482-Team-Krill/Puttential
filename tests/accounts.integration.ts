@@ -544,6 +544,106 @@ test('signed-in players choose which guest courses on a device to add to their a
   assert.equal((await merge(tablet)).status, 401);
 });
 
+test('deleting an account keeps its results under a marked name and retires its guest', async () => {
+  const laptop = new Device();
+  const a = newAccount(`delete_${run}`);
+  const laptopGuest = await guest(laptop);
+  await auth(laptop, 'sign-up/email', {
+    name: a.name,
+    username: a.name,
+    email: a.email,
+    password: a.password,
+  });
+  await open(laptop, linksTo(a.email, /Confirm/)[0]!);
+  const owned = await me(laptop);
+  assert.equal(owned.id, laptopGuest.id);
+  assert.equal(owned.account, `@${a.name}`, 'GET /api/me names the account for the header');
+  const user = await prisma.authUser.findUniqueOrThrow({ where: { email: a.email } });
+  const shared = await course('Deleted account course');
+  await played(owned.id, shared, [{ minute: 1, force: 2 }]);
+
+  const wrong = await auth(laptop, 'delete-user', { password: 'not-the-password' });
+  assert.equal(wrong.status, 400);
+  assert.equal(((await wrong.json()) as { code?: string }).code, 'INVALID_PASSWORD');
+  assert.equal(await prisma.authUser.count({ where: { id: user.id } }), 1);
+
+  const deleted = await auth(laptop, 'delete-user', { password: a.password });
+  assert.equal(deleted.status, 200);
+  assert.equal(laptop.signedIn(), false, 'the session cookie is cleared');
+  // The guest outlives the account; clean it up with the others.
+  guests.push(owned.id);
+  assert.equal(await prisma.authUser.count({ where: { id: user.id } }), 0);
+  assert.equal(await prisma.authAccount.count({ where: { userId: user.id } }), 0);
+  assert.equal(await prisma.authSession.count({ where: { userId: user.id } }), 0);
+  const retired = await prisma.guest.findUniqueOrThrow({ where: { id: owned.id } });
+  assert.ok(retired.accountDeletedAt, 'the guest is marked as a deleted account');
+  assert.equal(retired.nickname, owned.nickname, 'the nickname is unchanged');
+  assert.equal(await prisma.competitiveRun.count({ where: { guestId: owned.id } }), 1);
+
+  // The laptop's old guest cookie can no longer reach the retired guest.
+  assert.equal((await api(laptop, 'me')).status, 401);
+  const replacement = await guest(laptop);
+  assert.notEqual(replacement.id, owned.id);
+
+  // Leaderboards keep the result and mark the name.
+  const board = await api(laptop, `puzzles/${shared}/leaderboard?scope=archive`);
+  assert.equal(board.status, 200);
+  const rows = ((await board.json()) as { rows: { player: Record<string, unknown> }[] }).rows;
+  const row = rows.find((r) => r.player.id === owned.id);
+  assert.ok(row, 'the deleted account’s result is still ranked');
+  assert.equal(row.player.nickname, owned.nickname);
+  assert.equal(row.player.accountDeleted, true);
+});
+
+test('changing email confirms the new address first and says when it is taken', async () => {
+  const device = new Device();
+  const a = newAccount(`change_${run}`);
+  const other = newAccount(`taken_${run}`);
+  const next = `next_${run}@example.test`;
+  emails.push(next);
+  await guest(device);
+  await auth(device, 'sign-up/email', {
+    name: a.name,
+    username: a.name,
+    email: a.email,
+    password: a.password,
+  });
+  await open(device, linksTo(a.email, /Confirm/)[0]!);
+  await auth(new Device(), 'sign-up/email', {
+    name: other.name,
+    username: other.name,
+    email: other.email,
+    password: other.password,
+  });
+
+  const taken = await auth(device, 'change-email', {
+    newEmail: other.email,
+    callbackURL: '/?account=email-changed',
+  });
+  assert.equal(taken.status, 422);
+  assert.equal(((await taken.json()) as { code?: string }).code, 'EMAIL_TAKEN');
+
+  const asked = await auth(device, 'change-email', {
+    newEmail: next,
+    callbackURL: '/?account=email-changed',
+  });
+  assert.equal(asked.status, 200);
+  assert.equal((await account(device)).account!.email, a.email, 'nothing changes before the link');
+  const [link] = linksTo(next, /new Puttential email/);
+  assert.ok(link, 'the new address gets a confirmation link');
+  assert.equal(linksTo(a.email, /new Puttential email/).length, 0);
+
+  const opened = await open(device, link);
+  assert.equal(opened.status, 302);
+  assert.match(opened.headers.get('location') ?? '', /account=email-changed/);
+  const changed = await prisma.authUser.findUniqueOrThrow({ where: { username: a.name } });
+  assert.equal(changed.email, next);
+  assert.equal(changed.emailVerified, true);
+  assert.equal((await account(device)).account!.email, next);
+  const login = await auth(new Device(), 'sign-in/email', { email: next, password: a.password });
+  assert.equal(login.status, 200, 'the new address signs in');
+});
+
 test('auth rate limits share one fixed window in PostgreSQL', async () => {
   const key = `ip-${run}|/sign-in/email`;
   const rule = { window: 60, max: 2 };

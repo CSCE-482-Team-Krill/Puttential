@@ -73,11 +73,13 @@ Set `DATABASE_URL` in Vercel's Preview and Production environments to separate h
 
 ## Accounts
 
-Players can stay guests or open **Profile** to log in. Accounts support email and password (with a confirmation email and password reset), login by email or username, and optional Google sign-in. After a verified solve, guests are invited to log in; once signed in, **Profile** lists the guest courses played on that device so the player can choose which to add to the account. They are built on Better Auth inside the same Next.js app; see [the API notes](src/backend/backend_api.md#accounts).
+Players can stay guests or open **Profile** to log in; the header shows who is signed in. Accounts support email and password (with a confirmation email and password reset), login by email or username, and optional Google sign-in. Signed-in players can change their email (confirmed by a link to the new address), link a Google account, and delete their account: deletion removes the email, password, Google link and sessions, while their results stay on leaderboards marked "(account deleted)". After a verified solve, guests are invited to log in; once signed in, **Profile** lists the guest courses played on that device so the player can choose which to add to the account. They are built on Better Auth inside the same Next.js app; see [the API notes](src/backend/backend_api.md#accounts). The privacy policy is at `/privacy`; keep it in step with what the game stores.
 
 Local development needs no extra services: `npm run game` prints confirmation and reset links in its terminal when `RESEND_API_KEY` is unset. Open the app at `http://127.0.0.1:3000` (not `localhost`) so cookies and Google redirects match. To try Google locally, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env` and register `http://127.0.0.1:3000/api/auth/callback/google` as an authorized redirect URI.
 
-Vercel Production requires `BETTER_AUTH_SECRET` and `RESEND_API_KEY` (the release build stops without them); Google sign-in also needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and the redirect URI `https://puttential.app/api/auth/callback/google`. Preview deployments do not configure accounts.
+Vercel Production requires `BETTER_AUTH_SECRET` and `RESEND_API_KEY` (the release build stops without them); Google sign-in also needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and the redirect URI `https://puttential.app/api/auth/callback/google`.
+
+Preview deployments support email accounts against their own Neon branch. In Vercel's **Preview** environment set `DATABASE_URL` to that branch, a separate `BETTER_AUTH_SECRET`, and `PREVIEW_MIGRATE=1` so each Preview build applies migrations to it. Do not set `APP_ORIGIN` for Preview: links use the preview's own URL. Without `RESEND_API_KEY` in Preview, confirmation links appear in the deployment's runtime logs instead of being emailed. Google sign-in is never offered on Preview, because Google accepts only registered redirect URLs.
 
 ## Frontend polish and local design review
 

@@ -14,8 +14,19 @@ import {
   googleCredentials,
   trustedIpHeaders,
 } from '../src/backend/auth-config';
-import { emailTransport, resetPasswordEmail, verificationEmail } from '../src/backend/email';
-import { validEmail, validPassword, validUsername } from '../src/shared/account-rules';
+import {
+  changeEmailMessage,
+  emailTransport,
+  resetPasswordEmail,
+  verificationEmail,
+} from '../src/backend/email';
+import {
+  accountLabel,
+  publicName,
+  validEmail,
+  validPassword,
+  validUsername,
+} from '../src/shared/account-rules';
 import { accountMessage, readAccountLink, withoutAccountParams } from '../src/frontend/account-api';
 
 const token = 'a'.repeat(64);
@@ -131,4 +142,58 @@ test('account errors become sentences a player can act on', () => {
   assert.match(accountMessage(undefined, 429), /Too many attempts/);
   assert.match(accountMessage(undefined, 503), /unavailable/);
   assert.match(accountMessage('SOMETHING_NEW', 400), /did not work/);
+});
+
+test('a Vercel Preview links back to itself, trusts both of its URLs and offers no Google', () => {
+  const preview = {
+    NODE_ENV: 'production',
+    VERCEL: '1',
+    VERCEL_ENV: 'preview',
+    VERCEL_BRANCH_URL: 'puttential-git-accounts-team.vercel.app',
+    VERCEL_URL: 'puttential-abc123-team.vercel.app',
+    // Even if Production's origin leaks into Preview, links must not point there.
+    APP_ORIGIN: 'https://puttential.app',
+    GOOGLE_CLIENT_ID: 'id',
+    GOOGLE_CLIENT_SECRET: 'secret',
+  };
+  assert.equal(authBaseURL(preview), 'https://puttential-git-accounts-team.vercel.app');
+  assert.deepEqual(authTrustedOrigins(preview), [
+    'https://puttential-git-accounts-team.vercel.app',
+    'https://puttential-abc123-team.vercel.app',
+  ]);
+  assert.equal(googleCredentials(preview), null);
+  assert.deepEqual(accountFeatures(preview), { email: true, google: false });
+  assert.equal(emailTransport(preview), 'console', 'Preview links go to the runtime log');
+  assert.equal(emailTransport({ ...preview, RESEND_API_KEY: 're_test' }), 'resend');
+  assert.equal(
+    authBaseURL({ ...preview, BETTER_AUTH_URL: 'https://preview.example.test/' }),
+    'https://preview.example.test',
+  );
+  // Production still requires Resend.
+  assert.throws(() => emailTransport({ ...preview, VERCEL_ENV: 'production' }), /RESEND_API_KEY/);
+});
+
+test('the header names the account, and deleted accounts are marked on public names', () => {
+  assert.equal(
+    accountLabel({ email: 'p@example.com', username: 'hao', displayUsername: 'Hao' }),
+    '@Hao',
+  );
+  assert.equal(accountLabel({ email: 'p@example.com', username: null }), 'p@example.com');
+  assert.equal(publicName({ nickname: 'hao' }), 'hao');
+  assert.equal(publicName({ nickname: 'hao', accountDeleted: true }), 'hao (account deleted)');
+  const url = 'https://puttential.app/api/auth/verify-email?token=t';
+  const message = changeEmailMessage('new@example.com', 'Hao', url);
+  assert.match(message.subject, /new Puttential email/);
+  assert.ok(message.text.includes(url));
+});
+
+test('email changes, Google links and deletions return to the Profile with a notice', () => {
+  assert.deepEqual(readAccountLink('?account=email-changed'), { kind: 'email-changed' });
+  assert.deepEqual(readAccountLink('?account=google-linked'), { kind: 'google-linked' });
+  assert.deepEqual(readAccountLink('?account=deleted'), { kind: 'deleted' });
+  const expired = readAccountLink('?account=email-changed&error=TOKEN_EXPIRED');
+  assert.ok(expired?.kind === 'error' && /email change link/.test(expired.message));
+  const taken = readAccountLink('?account=error&error=account_already_linked_to_different_user');
+  assert.ok(taken?.kind === 'error' && /another Puttential account/.test(taken.message));
+  assert.match(accountMessage('SESSION_EXPIRED'), /log in again/);
 });

@@ -36,3 +36,25 @@ test('only Vercel Production releases migrate and provision courses after compil
   ])
     assert.throws(() => vercelBuildSteps({ ...production, [key]: '' }), new RegExp(key));
 });
+
+test('a Preview migrates its own database only when asked to', () => {
+  const preview = {
+    VERCEL: '1',
+    VERCEL_ENV: 'preview',
+    DATABASE_URL: 'postgresql://localhost/puttential_preview',
+  };
+  assert.deepEqual(vercelBuildSteps(preview), ['generate', 'build']);
+  assert.deepEqual(vercelBuildSteps({ ...preview, PREVIEW_MIGRATE: '1' }), [
+    'generate',
+    'build',
+    'migrate',
+  ]);
+  assert.throws(
+    () => vercelBuildSteps({ ...preview, PREVIEW_MIGRATE: '1', DATABASE_URL: '' }),
+    /DATABASE_URL/,
+  );
+  assert.deepEqual(vercelBuildSteps({ ...preview, PREVIEW_MIGRATE: 'true' }), [
+    'generate',
+    'build',
+  ]);
+});
