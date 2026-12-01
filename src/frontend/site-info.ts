@@ -4,7 +4,7 @@
  * Where players send privacy questions and data requests. It is published on
  * /privacy and should match the user support email on Google's consent screen.
  */
-export const CONTACT_EMAIL = 'REPLACE_WITH_CONTACT_EMAIL';
+export const CONTACT_EMAIL = 'puttential@gmail.com';
 
 export const OPERATOR = 'Team Krill';
 export const OPERATOR_DETAIL =

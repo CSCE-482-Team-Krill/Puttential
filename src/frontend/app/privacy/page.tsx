@@ -87,15 +87,17 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong>Storage.</strong> In our database, together with the rest of your account.
-              Your profile picture address is stored but not shown to anyone.
+              Your profile picture address is stored but not shown to anyone. The sign-in tokens
+              Google issues are kept with the link to your Google account; we do not use them to
+              call Google.
             </li>
             <li>
               <strong>Sharing.</strong> We do not sell, share, or transfer Google user data, use it
               for advertising, or use it to train AI or machine learning models.
             </li>
             <li>
-              <strong>Removal.</strong> Ask us to delete your account (see below). You can also
-              remove Puttential at{' '}
+              <strong>Removal.</strong> Deleting your account removes the Google link (see below).
+              You can also remove Puttential at{' '}
               <a href="https://myaccount.google.com/connections">
                 myaccount.google.com/connections
               </a>
@@ -157,11 +159,15 @@ export default function PrivacyPage() {
 
           <h2>Deleting your data</h2>
           <p>
-            Email <a href={mail}>{CONTACT_EMAIL}</a> from the address on your account, or include
-            your nickname if you play as a guest. When we delete an account we remove its email
-            address, password, Google link, and sessions. Your past results stay on leaderboards
-            under your nickname, marked as a deleted account, and courses you published stay
-            available.
+            To delete your account, open <strong>Profile</strong> and choose{' '}
+            <strong>Delete account</strong>. This removes its email address, password, Google link,
+            and sessions right away. Your past results stay on leaderboards under your nickname,
+            marked &ldquo;(account deleted)&rdquo;, and courses you published stay available. The
+            device you used continues as a new guest.
+          </p>
+          <p>
+            To have guest results or anything else removed, email <a href={mail}>{CONTACT_EMAIL}</a>{' '}
+            with your nickname, or from the address on your account.
           </p>
 
           <h2>Children</h2>
