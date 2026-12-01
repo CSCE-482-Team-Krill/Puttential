@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { Guest } from '../../generated/prisma/client';
+import type { Guest, Prisma } from '../../generated/prisma/client';
 import { validNickname } from '../shared/response-validation';
 import { guestToken, rememberSessionCookies } from './account-cookies';
 import { prisma } from './prisma';
@@ -58,20 +58,27 @@ export async function rememberCreatingGuest(userId: string, cookieHeader: string
 }
 
 /** Gives a leaderboard name to a guest still using its generated default. */
+async function renameDefault(
+  tx: Prisma.TransactionClient,
+  guestId: string,
+  name: string | null | undefined,
+) {
+  if (!name || !validNickname(name)) return;
+  // Same lock order as renaming a nickname, so standings stay consistent.
+  await tx.$queryRaw`SELECT p.puzzle_id FROM puzzles p WHERE EXISTS (SELECT 1 FROM guest_progress g WHERE g.puzzle_id = p.puzzle_id AND g.guest_id = ${guestId}) ORDER BY p.puzzle_id FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM guests WHERE id = ${guestId} FOR UPDATE`;
+  const fresh = await tx.guest.findUnique({ where: { id: guestId } });
+  if (!fresh || !DEFAULT_NICKNAME.test(fresh.nickname)) return;
+  await tx.guest.update({ where: { id: guestId }, data: { nickname: name.trim() } });
+  await tx.puzzle.updateMany({
+    where: { guestProgress: { some: { guestId } } },
+    data: { boardRevision: { increment: 1 } },
+  });
+}
+
 export async function adoptAccountName(guestId: string, name: string | null | undefined) {
   if (!name || !validNickname(name)) return;
-  await prisma.$transaction(async (tx) => {
-    // Same lock order as renaming a nickname, so standings stay consistent.
-    await tx.$queryRaw`SELECT p.puzzle_id FROM puzzles p WHERE EXISTS (SELECT 1 FROM guest_progress g WHERE g.puzzle_id = p.puzzle_id AND g.guest_id = ${guestId}) ORDER BY p.puzzle_id FOR UPDATE`;
-    await tx.$queryRaw`SELECT id FROM guests WHERE id = ${guestId} FOR UPDATE`;
-    const fresh = await tx.guest.findUnique({ where: { id: guestId } });
-    if (!fresh || !DEFAULT_NICKNAME.test(fresh.nickname)) return;
-    await tx.guest.update({ where: { id: guestId }, data: { nickname: name.trim() } });
-    await tx.puzzle.updateMany({
-      where: { guestProgress: { some: { guestId } } },
-      data: { boardRevision: { increment: 1 } },
-    });
-  });
+  await prisma.$transaction((tx) => renameDefault(tx, guestId, name));
 }
 
 /** After an account first sets a username, use it as the default leaderboard name. */
@@ -113,13 +120,14 @@ async function linkGuest(userId: string, token: string | undefined, allowAdopt =
     ? ((await anonymousGuestById(user.pendingGuestId)) ?? (await anonymousGuest(token)))
     : null;
   const created = !adopted;
+  const name = user.displayUsername ?? user.username;
   const guest =
     adopted ??
     (await prisma.guest.create({
       data: {
         // No browser holds this token: the guest is reachable only through the account.
         sessionHash: hash(randomBytes(32).toString('hex')),
-        nickname: `Player ${randomBytes(3).toString('hex')}`,
+        nickname: name && validNickname(name) ? name : `Player ${randomBytes(3).toString('hex')}`,
         expiresAt: new Date(Date.now() + GUEST_LIFETIME_MS),
       },
     }));
@@ -127,23 +135,23 @@ async function linkGuest(userId: string, token: string | undefined, allowAdopt =
     if (created) await prisma.guest.delete({ where: { id: guest.id } }).catch(() => undefined);
   };
   try {
-    const { count } = await prisma.authUser.updateMany({
-      where: { id: userId, guestId: null },
-      data: { guestId: guest.id, pendingGuestId: null },
+    // Claim and rename together: concurrent requests wait on the account row and
+    // never see the linked guest under its generated name.
+    const claimed = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.authUser.updateMany({
+        where: { id: userId, guestId: null },
+        data: { guestId: guest.id, pendingGuestId: null },
+      });
+      if (count === 1 && !created) await renameDefault(tx, guest.id, name);
+      return count === 1;
     });
-    if (count === 0) return discard();
+    if (!claimed) return discard();
   } catch (error) {
     await discard();
     // Another account claimed the same anonymous guest a moment earlier.
     if (isUniqueViolation(error) && !created) return linkGuest(userId, undefined, false);
     throw error;
   }
-  // Cosmetic: a failed rename must not fail the player's request.
-  await adoptAccountName(guest.id, user.displayUsername ?? user.username).catch((error) =>
-    console.error('Account nickname not adopted', {
-      type: error instanceof Error ? error.name : 'UnknownError',
-    }),
-  );
 }
 
 /** The guest an account plays as, linking one on its first signed-in request. */

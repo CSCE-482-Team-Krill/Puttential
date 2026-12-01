@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 /**
- * Account email: verification, password reset and duplicate sign-up notices.
+ * Account email: verification and password reset.
  *
  * Delivery goes through the Resend REST API. Without RESEND_API_KEY outside
  * production, messages are printed to the server terminal so local sign-up
@@ -54,11 +54,7 @@ async function countUse(key: string, windowSeconds: number) {
   return rows[0]?.count ?? 1;
 }
 
-/**
- * Sends one message. Returns false when the recipient already received the
- * hourly maximum; callers stay silent then so responses do not reveal which
- * addresses have accounts.
- */
+/** Sends one message. Returns false when the recipient already received the hourly maximum. */
 export async function sendEmail(message: EmailMessage): Promise<boolean> {
   const transport = emailTransport();
   const now = Date.now();
@@ -158,21 +154,5 @@ export function resetPasswordEmail(to: string, name: string | null | undefined, 
     subject: 'Reset your Puttential password',
     text: `${lines.join('\n\n')}\n\n${url}\n`,
     html: layout('Reset your password', lines, { label: 'Choose a new password', url }),
-  };
-}
-
-export function existingAccountEmail(to: string, name: string | null | undefined, origin: string) {
-  const lines = [
-    greeting(name),
-    'Someone tried to create a new Puttential account with this email, but it already has one. If that was you, log in instead, or use "Forgot password?" on the Profile panel.',
-  ];
-  return {
-    to,
-    subject: 'You already have a Puttential account',
-    text: `${lines.join('\n\n')}\n\n${origin}/\n`,
-    html: layout('You already have an account', lines, {
-      label: 'Open Puttential',
-      url: `${origin}/`,
-    }),
   };
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { betterAuth } from 'better-auth/minimal';
-import { APIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { username } from 'better-auth/plugins/username';
 import { PASSWORD_RULES, USERNAME_RULES } from '../shared/account-rules';
@@ -14,7 +14,6 @@ import {
 } from './auth-config';
 import {
   EmailQuotaError,
-  existingAccountEmail,
   resetPasswordEmail,
   sendEmail,
   verificationEmail,
@@ -47,15 +46,21 @@ export const rateLimitStorage = {
   },
 };
 
-/** Sends account mail; a used-up daily allowance becomes a 429 the panel can explain. */
+/** Sends account mail; a used-up allowance becomes a 429 the panel can explain. */
 async function deliver(message: EmailMessage) {
+  let sent: boolean;
   try {
-    await sendEmail(message);
+    sent = await sendEmail(message);
   } catch (error) {
     if (error instanceof EmailQuotaError)
       throw new APIError('TOO_MANY_REQUESTS', { code: 'EMAIL_QUOTA', message: error.message });
     throw error;
   }
+  if (!sent)
+    throw new APIError('TOO_MANY_REQUESTS', {
+      code: 'EMAIL_RECIPIENT_LIMIT',
+      message: 'We already sent several emails to this address. Try again in an hour.',
+    });
 }
 
 /** Account side effects must never turn a successful sign-up into an error. */
@@ -74,6 +79,57 @@ const nameOf = (user: { name?: unknown; displayUsername?: unknown; username?: un
   [user.displayUsername, user.username, user.name].find(
     (value): value is string => typeof value === 'string' && value.trim() !== '',
   ) ?? null;
+
+const lower = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+const refuse = (
+  status: 'UNPROCESSABLE_ENTITY' | 'NOT_FOUND' | 'UNAUTHORIZED',
+  code: string,
+  message: string,
+): never => {
+  throw new APIError(status, { code, message });
+};
+
+/**
+ * Better Auth hides whether an email is registered. Puttential tells players
+ * directly instead (the username check already does), so these run before
+ * sign-up, sign-in and reset requests. Rate limits still apply.
+ */
+async function explainAccountState(path: string, body: unknown) {
+  const input = (body ?? {}) as { email?: unknown; username?: unknown };
+  if (path === '/sign-up/email') {
+    const email = lower(input.email);
+    if (email && (await prisma.authUser.findUnique({ where: { email }, select: { id: true } })))
+      refuse(
+        'UNPROCESSABLE_ENTITY',
+        'EMAIL_TAKEN',
+        'This email is already registered. Log in, or use Forgot password.',
+      );
+  } else if (path === '/request-password-reset') {
+    const email = lower(input.email);
+    if (email && !(await prisma.authUser.findUnique({ where: { email }, select: { id: true } })))
+      refuse('NOT_FOUND', 'EMAIL_NOT_FOUND', 'No account uses this email.');
+  } else if (path === '/sign-in/email' || path === '/sign-in/username') {
+    const byEmail = path === '/sign-in/email';
+    const value = lower(byEmail ? input.email : input.username);
+    if (!value) return;
+    const user = await prisma.authUser.findUnique({
+      where: byEmail ? { email: value } : { username: value },
+      select: { accounts: { select: { providerId: true } } },
+    });
+    if (!user)
+      refuse(
+        'UNAUTHORIZED',
+        'ACCOUNT_NOT_FOUND',
+        byEmail ? 'No account uses this email.' : 'No account uses this username.',
+      );
+    else if (!user.accounts.some((a: { providerId: string }) => a.providerId === 'credential'))
+      refuse(
+        'UNAUTHORIZED',
+        'PASSWORD_NOT_SET',
+        'This account signs in with Google. Use Continue with Google, or set a password with Forgot password.',
+      );
+  }
+}
 
 function createAuth() {
   const google = googleCredentials();
@@ -104,15 +160,7 @@ function createAuth() {
       resetPasswordTokenExpiresIn: 3600,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
-        // Stay silent on failure: the response must not reveal whether the email has an account.
-        await quietly('reset-email', () =>
-          sendEmail(resetPasswordEmail(user.email, nameOf(user), url)),
-        );
-      },
-      onExistingUserSignUp: async ({ user }) => {
-        await quietly('existing-account-email', () =>
-          sendEmail(existingAccountEmail(user.email, nameOf(user), baseURL)),
-        );
+        await deliver(resetPasswordEmail(user.email, nameOf(user), url));
       },
     },
     emailVerification: {
@@ -139,6 +187,8 @@ function createAuth() {
         immutableUsername: true,
       }),
     ],
+    // Tell players plainly when an email or username has no account, or already has one.
+    hooks: { before: createAuthMiddleware(async (ctx) => explainAccountState(ctx.path, ctx.body)) },
     databaseHooks: {
       user: {
         create: {

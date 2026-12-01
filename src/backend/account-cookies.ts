@@ -55,3 +55,14 @@ export function takeSessionCookies(request: Request): string[] {
   refreshedCookies.delete(request);
   return cookies;
 }
+
+/** Requests whose guest came from a signed-in account (GET /api/me reports it). */
+const accountRequests = new WeakSet<Request>();
+
+export function markAccountRequest(request: Request) {
+  accountRequests.add(request);
+}
+
+export function isAccountRequest(request: Request): boolean {
+  return accountRequests.has(request);
+}

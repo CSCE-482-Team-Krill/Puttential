@@ -13,7 +13,12 @@ export const LIMITS = {
   nicknameMax: 24,
 } as const;
 export type SetupCommand = GameCommand;
-export type Player = { id: string; nickname: string };
+export type Player = {
+  id: string;
+  nickname: string;
+  /** Present on GET /api/me when this guest belongs to the signed-in account. */
+  signedIn?: boolean;
+};
 export type Metrics = {
   forceCost: number;
   tileCount: number;

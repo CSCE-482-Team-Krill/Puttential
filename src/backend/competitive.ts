@@ -6,7 +6,7 @@ import { centralDateString, centralMidnight, shiftDate, nextDailyAt } from './pu
 import { parseLevel } from '../game';
 import { validatePlacement, replayRun } from '../game/run-evaluation';
 import { replayAccess } from './replay-access';
-import { hasAccountSession } from './account-cookies';
+import { hasAccountSession, markAccountRequest } from './account-cookies';
 import {
   validDate,
   validNickname,
@@ -69,8 +69,10 @@ const cookie = (r: Request) =>
 export async function currentGuest(request: Request, expected?: unknown): Promise<Guest> {
   let guest: Guest | null = null;
   // Skip Better Auth entirely unless a session cookie is present.
-  if (hasAccountSession(request.headers.get('cookie')))
+  if (hasAccountSession(request.headers.get('cookie'))) {
     guest = await (await import('./account-guest')).accountGuest(request);
+    if (guest) markAccountRequest(request);
+  }
   if (!guest) {
     const token = cookie(request);
     const found =
