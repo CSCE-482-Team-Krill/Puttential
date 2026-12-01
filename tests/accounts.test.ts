@@ -14,12 +14,7 @@ import {
   googleCredentials,
   trustedIpHeaders,
 } from '../src/backend/auth-config';
-import {
-  emailTransport,
-  existingAccountEmail,
-  resetPasswordEmail,
-  verificationEmail,
-} from '../src/backend/email';
+import { emailTransport, resetPasswordEmail, verificationEmail } from '../src/backend/email';
 import { validEmail, validPassword, validUsername } from '../src/shared/account-rules';
 import { accountMessage, readAccountLink, withoutAccountParams } from '../src/frontend/account-api';
 
@@ -102,17 +97,13 @@ test('email transport never logs links in production and templates escape names'
   assert.ok(!message.html.includes('<b>Hao</b>'));
   assert.ok(message.html.includes(url.replace(/&/g, '&amp;')));
   assert.match(resetPasswordEmail('p@example.com', null, url).subject, /Reset/);
-  assert.ok(
-    existingAccountEmail('p@example.com', 'hao', 'https://puttential.app').text.includes(
-      'https://puttential.app/',
-    ),
-  );
 });
 
 test('account links from email and Google become one Profile notice and leave the URL', () => {
   assert.equal(readAccountLink('?date=2026-11-20'), null);
   assert.deepEqual(readAccountLink('?account=verified'), { kind: 'verified' });
   assert.deepEqual(readAccountLink('?account=welcome'), { kind: 'welcome' });
+  assert.deepEqual(readAccountLink('?account=merged'), { kind: 'merged' });
   assert.deepEqual(readAccountLink('?account=reset-password&token=abc'), {
     kind: 'reset-password',
     token: 'abc',
@@ -131,7 +122,10 @@ test('account links from email and Google become one Profile notice and leave th
 });
 
 test('account errors become sentences a player can act on', () => {
-  assert.match(accountMessage('INVALID_EMAIL_OR_PASSWORD'), /do not match/);
+  assert.match(accountMessage('INVALID_EMAIL_OR_PASSWORD'), /Incorrect password/);
+  assert.match(accountMessage('EMAIL_TAKEN'), /already registered/);
+  assert.match(accountMessage('EMAIL_NOT_FOUND'), /No account/);
+  assert.match(accountMessage('PASSWORD_NOT_SET'), /Google/);
   assert.match(accountMessage('USERNAME_IS_ALREADY_TAKEN'), /taken/);
   assert.match(accountMessage('ACCOUNT_NOT_LINKED'), /not confirmed/);
   assert.match(accountMessage(undefined, 429), /Too many attempts/);

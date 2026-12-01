@@ -73,7 +73,7 @@ Set `DATABASE_URL` in Vercel's Preview and Production environments to separate h
 
 ## Accounts
 
-Players can stay guests or open **Profile** to log in. Accounts support email and password (with a confirmation email and password reset), login by email or username, and optional Google sign-in. They are built on Better Auth inside the same Next.js app; see [the API notes](src/backend/backend_api.md#accounts).
+Players can stay guests or open **Profile** to log in. Accounts support email and password (with a confirmation email and password reset), login by email or username, and optional Google sign-in. After a verified solve, guests are invited to log in; once signed in, **Profile** lists the guest courses played on that device so the player can choose which to add to the account. They are built on Better Auth inside the same Next.js app; see [the API notes](src/backend/backend_api.md#accounts).
 
 Local development needs no extra services: `npm run game` prints confirmation and reset links in its terminal when `RESEND_API_KEY` is unset. Open the app at `http://127.0.0.1:3000` (not `localhost`) so cookies and Google redirects match. To try Google locally, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to `.env` and register `http://127.0.0.1:3000/api/auth/callback/google` as an authorized redirect URI.
 

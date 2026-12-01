@@ -24,18 +24,20 @@ process.env.EMAIL_TRANSPORT = 'memory';
 let competitiveHandler: (typeof import('../src/backend/competitive-http'))['competitiveHandler'];
 let authHandler: (typeof import('../src/backend/auth-http'))['authHandler'];
 let accountHandler: (typeof import('../src/backend/account-http'))['accountHandler'];
+let accountMergeHandler: (typeof import('../src/backend/account-http'))['accountMergeHandler'];
 let memoryOutbox: (typeof import('../src/backend/email'))['memoryOutbox'];
 let rateLimitStorage: (typeof import('../src/backend/auth'))['rateLimitStorage'];
 let prisma: (typeof import('../src/backend/prisma'))['prisma'];
 const run = randomUUID().slice(0, 8);
 const emails: string[] = [];
 const guests: string[] = [];
+const puzzles: string[] = [];
 const started = new Date();
 
 before(async () => {
   ({ competitiveHandler } = await import('../src/backend/competitive-http'));
   ({ authHandler } = await import('../src/backend/auth-http'));
-  ({ accountHandler } = await import('../src/backend/account-http'));
+  ({ accountHandler, accountMergeHandler } = await import('../src/backend/account-http'));
   ({ memoryOutbox } = await import('../src/backend/email'));
   ({ rateLimitStorage } = await import('../src/backend/auth'));
   ({ prisma } = await import('../src/backend/prisma'));
@@ -46,6 +48,9 @@ after(async () => {
     select: { guestId: true },
   });
   for (const user of users) if (user.guestId) guests.push(user.guestId);
+  await prisma.competitiveRun.deleteMany({ where: { puzzleId: { in: puzzles } } });
+  await prisma.guestProgress.deleteMany({ where: { puzzleId: { in: puzzles } } });
+  await prisma.puzzle.deleteMany({ where: { id: { in: puzzles } } });
   await prisma.authUser.deleteMany({ where: { email: { in: emails } } });
   await prisma.authVerification.deleteMany({ where: { createdAt: { gte: started } } });
   await prisma.guest.deleteMany({ where: { id: { in: guests } } });
@@ -115,6 +120,17 @@ async function account(device: Device) {
   assert.equal(response.status, 200);
   return (await response.json()) as { account: null | Record<string, unknown> };
 }
+async function merge(device: Device, payload?: unknown) {
+  return device.absorb(
+    await accountMergeHandler(
+      new Request(`${origin}/api/account/merge`, {
+        method: payload === undefined ? 'GET' : 'POST',
+        headers: headersFor(device, payload !== undefined),
+        ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+      }),
+    ),
+  );
+}
 async function me(device: Device) {
   const response = await api(device, 'me');
   assert.equal(response.status, 200, `GET /api/me returned ${response.status}`);
@@ -132,6 +148,72 @@ function newAccount(name: string) {
   const email = `${name}@example.test`;
   emails.push(email);
   return { name, email, password: `pw-${name}-Secret` };
+}
+let courseDay = parseInt(run.slice(0, 4), 16) % 3000;
+/** A dated course far in the past, so archives and schedules of other suites never list it. */
+async function course(title: string) {
+  const created = await prisma.puzzle.create({
+    data: {
+      seed: `accounts-${run}-${title}`,
+      date: new Date(Date.UTC(1970, 0, 1 + courseDay++)),
+      configuration: {},
+      difficulty: 1,
+      title,
+    },
+  });
+  puzzles.push(created.id);
+  return created.id;
+}
+/** Saved runs and progress shaped like startRun + verifyRun produce them. */
+async function played(
+  guestId: string,
+  puzzleId: string,
+  starts: { minute: number; force?: number }[],
+) {
+  let first: number | null = null;
+  let best: Record<string, unknown> | null = null;
+  for (const [index, start] of starts.entries()) {
+    const id = randomUUID();
+    const solved = start.force !== undefined;
+    const result = {
+      runId: id,
+      outcome: solved ? 'success' : 'miss',
+      verification: 'verified',
+      metrics: solved
+        ? { forceCost: start.force, tileCount: 2, completionTick: 600, pathLengthQ: 9000 }
+        : null,
+      dailyEligible: false,
+      savedAt: new Date().toISOString(),
+    };
+    await prisma.competitiveRun.create({
+      data: {
+        id,
+        requestId: randomUUID(),
+        guestId,
+        puzzleId,
+        startHash: 'test',
+        placement: { commands: [] },
+        attemptOrdinal: index + 1,
+        startedAt: new Date(Date.UTC(2026, 0, 1, 12, start.minute)),
+        state: 'saved',
+        result,
+      },
+    });
+    if (solved) {
+      first ??= index + 1;
+      if (!best || start.force! < (best.metrics as { forceCost: number }).forceCost) best = result;
+    }
+  }
+  await prisma.guestProgress.create({
+    data: {
+      guestId,
+      puzzleId,
+      attemptsStarted: starts.length,
+      firstSolveAttempts: first,
+      ...(best ? { bestArchive: best } : {}),
+      revision: starts.length,
+    },
+  });
 }
 const linksTo = (email: string, subject: RegExp) =>
   memoryOutbox()
@@ -243,7 +325,7 @@ test('an existing account switches guests on sign-in and back on sign-out', asyn
   assert.equal((await me(tablet)).id, tabletGuest.id);
 });
 
-test('password reset works by email link and stays silent for unknown addresses', async () => {
+test('password reset works by email link and names unknown addresses', async () => {
   const device = new Device();
   const a = newAccount(`reset_${run}`);
   await guest(device);
@@ -259,7 +341,8 @@ test('password reset works by email link and stays silent for unknown addresses'
     email: `nobody_${run}@example.test`,
     redirectTo: '/?account=reset-password',
   });
-  assert.equal(unknown.status, 200);
+  assert.equal(unknown.status, 404);
+  assert.equal(((await unknown.json()) as { code?: string }).code, 'EMAIL_NOT_FOUND');
   assert.equal(memoryOutbox().length, before, 'no email for an unknown address');
 
   const requested = await auth(new Device(), 'request-password-reset', {
@@ -310,6 +393,155 @@ test('concurrent first requests link exactly one guest to an account', async () 
   const user = await prisma.authUser.findUniqueOrThrow({ where: { email: a.email } });
   assert.equal(user.guestId, players[0]!.id);
   assert.equal(players[0]!.nickname, a.name);
+});
+
+test('sign-up, sign-in and reset say plainly whether an account exists', async () => {
+  const device = new Device();
+  const a = newAccount(`plain_${run}`);
+  await guest(device);
+  const created = await auth(device, 'sign-up/email', {
+    name: a.name,
+    username: a.name,
+    email: a.email,
+    password: a.password,
+  });
+  assert.equal(created.status, 200);
+  const again = await auth(new Device(), 'sign-up/email', {
+    name: `${a.name}x`,
+    username: `${a.name}x`,
+    email: a.email.toUpperCase(),
+    password: a.password,
+  });
+  assert.equal(again.status, 422);
+  assert.equal(((await again.json()) as { code?: string }).code, 'EMAIL_TAKEN');
+  const takenName = await auth(new Device(), 'sign-up/email', {
+    name: a.name,
+    username: a.name,
+    email: `other_${a.email}`,
+    password: a.password,
+  });
+  assert.equal(((await takenName.json()) as { code?: string }).code, 'USERNAME_IS_ALREADY_TAKEN');
+  emails.push(`other_${a.email}`);
+  await open(device, linksTo(a.email, /Confirm/)[0]!);
+
+  const missing = await auth(new Device(), 'sign-in/email', {
+    email: `missing_${a.email}`,
+    password: a.password,
+  });
+  assert.equal(missing.status, 401);
+  assert.equal(((await missing.json()) as { code?: string }).code, 'ACCOUNT_NOT_FOUND');
+  const missingName = await auth(new Device(), 'sign-in/username', {
+    username: `missing_${run}`,
+    password: a.password,
+  });
+  assert.equal(((await missingName.json()) as { code?: string }).code, 'ACCOUNT_NOT_FOUND');
+  const wrong = await auth(new Device(), 'sign-in/email', {
+    email: a.email,
+    password: 'wrong-password',
+  });
+  assert.equal(wrong.status, 401);
+  assert.equal(((await wrong.json()) as { code?: string }).code, 'INVALID_EMAIL_OR_PASSWORD');
+});
+
+test('signed-in players choose which guest courses on a device to add to their account', async () => {
+  const first = new Device();
+  const a = newAccount(`merge_${run}`);
+  await guest(first);
+  await auth(first, 'sign-up/email', {
+    name: a.name,
+    username: a.name,
+    email: a.email,
+    password: a.password,
+  });
+  await open(first, linksTo(a.email, /Confirm/)[0]!);
+  const owned = await me(first);
+  assert.equal(owned.signedIn, true, 'GET /api/me marks account guests');
+
+  const tablet = new Device();
+  const tabletGuest = await guest(tablet);
+  assert.equal(tabletGuest.signedIn, undefined, 'anonymous guests are not marked');
+  const shared = await course('Shared course');
+  const extra = await course('Tablet only');
+  // Account: two misses, then a force-5 solve. Tablet, later: a one-try force-3 solve.
+  await played(owned.id, shared, [{ minute: 1 }, { minute: 2 }, { minute: 3, force: 5 }]);
+  await played(tabletGuest.id, shared, [{ minute: 10, force: 3 }]);
+  await played(tabletGuest.id, extra, [{ minute: 20 }, { minute: 21, force: 4 }]);
+
+  assert.equal(
+    (await auth(tablet, 'sign-in/email', { email: a.email, password: a.password })).status,
+    200,
+  );
+  assert.equal((await me(tablet)).id, owned.id);
+  const summary = (await account(tablet)).account as { device: unknown };
+  assert.deepEqual(summary.device, { courses: 2, maps: 0 });
+  const preview = (await (await merge(tablet)).json()) as {
+    courses: { puzzleId: string; inAccount: boolean; solved: boolean }[];
+  };
+  assert.deepEqual(
+    preview.courses.map((c) => [c.puzzleId, c.inAccount, c.solved]).sort(),
+    [
+      [extra, false, true],
+      [shared, true, true],
+    ].sort(),
+  );
+
+  const foreign = await accountMergeHandler(
+    new Request(`${origin}/api/account/merge`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://evil.example',
+        'Content-Type': 'application/json',
+        Cookie: tablet.cookie(),
+      },
+      body: JSON.stringify({ puzzleIds: [extra], maps: false }),
+    }),
+  );
+  assert.equal(foreign.status, 403);
+
+  const onlyExtra = await merge(tablet, { puzzleIds: [extra], maps: false });
+  assert.deepEqual(await onlyExtra.json(), { courses: 1, maps: 0 });
+  const moved = await prisma.guestProgress.findUniqueOrThrow({
+    where: { guestId_puzzleId: { guestId: owned.id, puzzleId: extra } },
+  });
+  assert.equal(moved.attemptsStarted, 2);
+  assert.equal(moved.firstSolveAttempts, 2);
+  assert.ok(
+    await prisma.guestProgress.findUnique({
+      where: { guestId_puzzleId: { guestId: tabletGuest.id, puzzleId: shared } },
+    }),
+    'unselected courses stay on the device guest',
+  );
+
+  assert.deepEqual(await (await merge(tablet, { puzzleIds: [shared], maps: false })).json(), {
+    courses: 1,
+    maps: 0,
+  });
+  const combined = await prisma.guestProgress.findUniqueOrThrow({
+    where: { guestId_puzzleId: { guestId: owned.id, puzzleId: shared } },
+  });
+  assert.equal(combined.attemptsStarted, 4);
+  assert.equal(combined.firstSolveAttempts, 3, 'the account’s earlier first solve stands');
+  assert.equal((combined.bestArchive as { metrics: { forceCost: number } }).metrics.forceCost, 3);
+  const runs = await prisma.competitiveRun.findMany({
+    where: { puzzleId: shared },
+    orderBy: { attemptOrdinal: 'asc' },
+  });
+  assert.deepEqual(
+    runs.map((r) => [r.guestId === owned.id, r.attemptOrdinal]),
+    [
+      [true, 1],
+      [true, 2],
+      [true, 3],
+      [true, 4],
+    ],
+  );
+  assert.equal(await prisma.guestProgress.count({ where: { guestId: tabletGuest.id } }), 0);
+  assert.equal((await account(tablet)).account!.device, null);
+
+  // Signed out, the tablet is its own (now empty) guest again.
+  await auth(tablet, 'sign-out', {});
+  assert.equal((await me(tablet)).id, tabletGuest.id);
+  assert.equal((await merge(tablet)).status, 401);
 });
 
 test('auth rate limits share one fixed window in PostgreSQL', async () => {
