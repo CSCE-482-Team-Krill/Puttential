@@ -65,6 +65,8 @@ model Guest {
   createdAt         DateTime         @default(now()) @map("created_at")
   expiresAt         DateTime         @map("expires_at")
   nicknameUpdatedAt DateTime?        @map("nickname_updated_at")
+  /// Set when the account that owned this guest was deleted. Its results stay public.
+  accountDeletedAt  DateTime?        @map("account_deleted_at")
   runs              CompetitiveRun[]
   progress          GuestProgress[]
   communityMaps     CommunityMap[]

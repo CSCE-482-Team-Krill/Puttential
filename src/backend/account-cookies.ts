@@ -56,13 +56,16 @@ export function takeSessionCookies(request: Request): string[] {
   return cookies;
 }
 
-/** Requests whose guest came from a signed-in account (GET /api/me reports it). */
-const accountRequests = new WeakSet<Request>();
+/**
+ * Requests whose guest came from a signed-in account, with the name the page
+ * header shows for it (GET /api/me reports both).
+ */
+const accountRequests = new WeakMap<Request, string>();
 
-export function markAccountRequest(request: Request) {
-  accountRequests.add(request);
+export function markAccountRequest(request: Request, label: string) {
+  accountRequests.set(request, label);
 }
 
-export function isAccountRequest(request: Request): boolean {
-  return accountRequests.has(request);
+export function accountRequestLabel(request: Request): string | undefined {
+  return accountRequests.get(request);
 }

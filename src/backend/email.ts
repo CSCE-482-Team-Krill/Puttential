@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
+import { isVercelPreview } from './auth-config';
 
 /**
  * Account email: verification and password reset.
  *
  * Delivery goes through the Resend REST API. Without RESEND_API_KEY outside
  * production, messages are printed to the server terminal so local sign-up
- * still works. EMAIL_TRANSPORT=memory keeps them in memory for tests.
+ * still works; on a Vercel Preview they appear in the deployment's runtime
+ * logs. EMAIL_TRANSPORT=memory keeps them in memory for tests.
  */
 
 export type EmailMessage = { to: string; subject: string; text: string; html: string };
@@ -36,7 +38,7 @@ export function emailTransport(env: Record<string, string | undefined> = process
       : env.RESEND_API_KEY?.trim()
         ? 'resend'
         : 'console';
-  if (env.NODE_ENV === 'production' && transport !== 'resend')
+  if (env.NODE_ENV === 'production' && !isVercelPreview(env) && transport !== 'resend')
     throw new Error('RESEND_API_KEY is required to send account email in production.');
   return transport;
 }
@@ -154,5 +156,19 @@ export function resetPasswordEmail(to: string, name: string | null | undefined, 
     subject: 'Reset your Puttential password',
     text: `${lines.join('\n\n')}\n\n${url}\n`,
     html: layout('Reset your password', lines, { label: 'Choose a new password', url }),
+  };
+}
+
+/** Sent to the new address when a signed-in player changes their email. */
+export function changeEmailMessage(to: string, name: string | null | undefined, url: string) {
+  const lines = [
+    greeting(name),
+    'Confirm this address to make it the email of your Puttential account. The link works for 24 hours. Until you open it, your account keeps its current email.',
+  ];
+  return {
+    to,
+    subject: 'Confirm your new Puttential email',
+    text: `${lines.join('\n\n')}\n\n${url}\n`,
+    html: layout('Confirm your new email', lines, { label: 'Use this email', url }),
   };
 }

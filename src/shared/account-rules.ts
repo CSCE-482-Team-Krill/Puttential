@@ -20,3 +20,21 @@ export function validEmail(value: string): boolean {
 export function validPassword(value: string): boolean {
   return value.length >= PASSWORD_RULES.min && value.length <= PASSWORD_RULES.max;
 }
+
+/** Shown after the nickname of a guest whose account was deleted. */
+export const DELETED_ACCOUNT_SUFFIX = ' (account deleted)';
+
+/** A player's public name, marked when their account no longer exists. */
+export function publicName(player: { nickname: string; accountDeleted?: boolean }): string {
+  return player.accountDeleted ? `${player.nickname}${DELETED_ACCOUNT_SUFFIX}` : player.nickname;
+}
+
+/** How the page header names the signed-in account: its username, else its email. */
+export function accountLabel(user: {
+  email: string;
+  username?: string | null | undefined;
+  displayUsername?: string | null | undefined;
+}): string {
+  const name = user.displayUsername?.trim() || user.username?.trim();
+  return name ? `@${name}` : user.email;
+}

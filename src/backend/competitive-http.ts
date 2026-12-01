@@ -1,5 +1,5 @@
 import { LIMITS } from '../shared/puzzle-contracts';
-import { isAccountRequest, takeSessionCookies } from './account-cookies';
+import { accountRequestLabel, takeSessionCookies } from './account-cookies';
 import { centralDateString } from './puzzle-date';
 
 async function body(request: Request) {
@@ -82,15 +82,16 @@ export async function competitiveHandler(request: Request): Promise<Response> {
         'Refresh to confirm your guest session.',
       );
     let result: unknown;
-    if (path.join('/') === 'me' && request.method === 'GET')
+    if (path.join('/') === 'me' && request.method === 'GET') {
+      const account = accountRequestLabel(request);
       result = {
         player: {
           id: guest.id,
           nickname: guest.nickname,
-          ...(isAccountRequest(request) ? { signedIn: true } : {}),
+          ...(account ? { signedIn: true, account } : {}),
         },
       };
-    else if (path.join('/') === 'me' && request.method === 'PATCH')
+    } else if (path.join('/') === 'me' && request.method === 'PATCH')
       result = await api.renameGuest(request, input);
     else if (path.join('/') === 'me/progress' && request.method === 'GET')
       result = await api.readProgress(guest, url.searchParams.get('puzzleId') ?? '');

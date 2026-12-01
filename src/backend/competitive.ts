@@ -6,7 +6,7 @@ import { centralDateString, centralMidnight, shiftDate, nextDailyAt } from './pu
 import { parseLevel } from '../game';
 import { validatePlacement, replayRun } from '../game/run-evaluation';
 import { replayAccess } from './replay-access';
-import { hasAccountSession, markAccountRequest } from './account-cookies';
+import { hasAccountSession } from './account-cookies';
 import {
   validDate,
   validNickname,
@@ -70,8 +70,8 @@ export async function currentGuest(request: Request, expected?: unknown): Promis
   let guest: Guest | null = null;
   // Skip Better Auth entirely unless a session cookie is present.
   if (hasAccountSession(request.headers.get('cookie'))) {
+    // Also marks the request as signed in, for GET /api/me.
     guest = await (await import('./account-guest')).accountGuest(request);
-    if (guest) markAccountRequest(request);
   }
   if (!guest) {
     const token = cookie(request);
@@ -82,7 +82,7 @@ export async function currentGuest(request: Request, expected?: unknown): Promis
             include: { account: { select: { id: true } } },
           })
         : null;
-    if (found && !found.account && found.expiresAt > new Date()) {
+    if (found && !found.account && !found.accountDeletedAt && found.expiresAt > new Date()) {
       const { account: _owner, ...anonymous } = found;
       guest = anonymous;
     }
@@ -93,7 +93,11 @@ export async function currentGuest(request: Request, expected?: unknown): Promis
     return fail(409, 'GUEST_CHANGED', 'Your guest session changed. Refresh to reconnect.');
   return guest;
 }
-const player = (g: Guest) => ({ id: g.id, nickname: g.nickname });
+const player = (g: Guest) => ({
+  id: g.id,
+  nickname: g.nickname,
+  ...(g.accountDeletedAt ? { accountDeleted: true as const } : {}),
+});
 export function checkOrigin(request: Request) {
   const origin = request.headers.get('origin');
   const allowed = process.env.APP_ORIGIN ?? new URL(request.url).origin;

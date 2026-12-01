@@ -5,7 +5,12 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { username } from 'better-auth/plugins/username';
 import { PASSWORD_RULES, USERNAME_RULES } from '../shared/account-rules';
 import { AUTH_COOKIE_PREFIX } from './account-cookies';
-import { adoptUsernameForAccount, rememberCreatingGuest } from './account-guest';
+import {
+  adoptUsernameForAccount,
+  markAccountDeleted,
+  rememberCreatingGuest,
+  retireAccountGuest,
+} from './account-guest';
 import {
   authBaseURL,
   authTrustedOrigins,
@@ -13,6 +18,7 @@ import {
   trustedIpHeaders,
 } from './auth-config';
 import {
+  changeEmailMessage,
   EmailQuotaError,
   resetPasswordEmail,
   sendEmail,
@@ -95,14 +101,16 @@ const refuse = (
  * sign-up, sign-in and reset requests. Rate limits still apply.
  */
 async function explainAccountState(path: string, body: unknown) {
-  const input = (body ?? {}) as { email?: unknown; username?: unknown };
-  if (path === '/sign-up/email') {
-    const email = lower(input.email);
+  const input = (body ?? {}) as { email?: unknown; username?: unknown; newEmail?: unknown };
+  if (path === '/sign-up/email' || path === '/change-email') {
+    const email = lower(path === '/change-email' ? input.newEmail : input.email);
     if (email && (await prisma.authUser.findUnique({ where: { email }, select: { id: true } })))
       refuse(
         'UNPROCESSABLE_ENTITY',
         'EMAIL_TAKEN',
-        'This email is already registered. Log in, or use Forgot password.',
+        path === '/change-email'
+          ? 'Another account already uses this email.'
+          : 'This email is already registered. Log in, or use Forgot password.',
       );
   } else if (path === '/request-password-reset') {
     const email = lower(input.email);
@@ -142,7 +150,21 @@ function createAuth() {
     ...(secret ? { secret } : {}),
     trustedOrigins: authTrustedOrigins(),
     database: prismaAdapter(prisma, { provider: 'postgresql' }),
-    user: { modelName: 'authUser' },
+    user: {
+      modelName: 'authUser',
+      // The new address gets a confirmation link; the email changes when it is opened.
+      changeEmail: { enabled: true },
+      // A password, or a session started within the last day for Google-only accounts.
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (user) => {
+          await retireAccountGuest(user.id);
+        },
+        afterDelete: async (user) => {
+          await quietly('mark-account-deleted', () => markAccountDeleted(user.id));
+        },
+      },
+    },
     session: {
       modelName: 'authSession',
       expiresIn: 30 * 86_400,
@@ -150,7 +172,11 @@ function createAuth() {
       // Guest API requests read the signed cookie instead of the database for 5 minutes.
       cookieCache: { enabled: true, maxAge: 5 * 60 },
     },
-    account: { modelName: 'authAccount' },
+    account: {
+      modelName: 'authAccount',
+      // A signed-in player may link any Google account, whatever its address.
+      accountLinking: { enabled: true, allowDifferentEmails: true },
+    },
     verification: { modelName: 'authVerification' },
     emailAndPassword: {
       enabled: true,
@@ -169,7 +195,15 @@ function createAuth() {
       autoSignInAfterVerification: true,
       expiresIn: 86_400,
       sendVerificationEmail: async ({ user, url }) => {
-        await deliver(verificationEmail(user.email, nameOf(user), url));
+        // Changing email sends this link to the new address while the account keeps the old one.
+        const stored = await prisma.authUser.findUnique({
+          where: { id: user.id },
+          select: { email: true },
+        });
+        const changing = !!stored && stored.email !== user.email.toLowerCase();
+        await deliver(
+          (changing ? changeEmailMessage : verificationEmail)(user.email, nameOf(user), url),
+        );
       },
     },
     ...(google
@@ -213,6 +247,7 @@ function createAuth() {
         '/sign-up/email': { window: 3600, max: 10 },
         '/send-verification-email': { window: 3600, max: 6 },
         '/request-password-reset': { window: 3600, max: 6 },
+        '/change-email': { window: 3600, max: 6 },
       },
     },
     advanced: {

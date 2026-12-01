@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Guest, Prisma } from '../../generated/prisma/client';
 import { validNickname } from '../shared/response-validation';
-import { guestToken, rememberSessionCookies } from './account-cookies';
+import { accountLabel } from '../shared/account-rules';
+import { guestToken, markAccountRequest, rememberSessionCookies } from './account-cookies';
 import { prisma } from './prisma';
 
 /**
@@ -15,6 +16,8 @@ import { prisma } from './prisma';
  * - An existing account always uses its own guest; the device's anonymous
  *   guest is left untouched and comes back after signing out.
  * - A guest owned by an account is reachable only while signed in.
+ * - Deleting an account retires its guest: the results stay on leaderboards,
+ *   marked as a deleted account, and no device can play as it again.
  */
 
 const GUEST_LIFETIME_MS = 365 * 86_400_000;
@@ -31,7 +34,8 @@ export async function anonymousGuest(token: string | undefined): Promise<Guest |
     where: { sessionHash: hash(token) },
     include: { account: { select: { id: true } } },
   });
-  if (!found || found.account || found.expiresAt <= new Date()) return null;
+  if (!found || found.account || found.accountDeletedAt || found.expiresAt <= new Date())
+    return null;
   const { account: _owner, ...guest } = found;
   return guest;
 }
@@ -42,7 +46,8 @@ async function anonymousGuestById(id: string | null): Promise<Guest | null> {
     where: { id },
     include: { account: { select: { id: true } } },
   });
-  if (!found || found.account || found.expiresAt <= new Date()) return null;
+  if (!found || found.account || found.accountDeletedAt || found.expiresAt <= new Date())
+    return null;
   const { account: _owner, ...guest } = found;
   return guest;
 }
@@ -177,5 +182,38 @@ export async function accountGuest(request: Request): Promise<Guest | null> {
   });
   rememberSessionCookies(request, headers.getSetCookie());
   if (!response) return null;
-  return guestForAccount(response.user.id, guestToken(request.headers.get('cookie')));
+  const guest = await guestForAccount(response.user.id, guestToken(request.headers.get('cookie')));
+  markAccountRequest(request, accountLabel(response.user));
+  return guest;
+}
+
+/**
+ * Account deletion, in two steps around Better Auth removing the user:
+ *
+ * 1. Before: give the guest a fresh random session hash, so the cookie of the
+ *    device that created the account can never reach it again. Harmless if
+ *    deletion then fails, because an owned guest is not reachable by cookie.
+ * 2. After: mark the guest as belonging to a deleted account. Its runs,
+ *    progress, leaderboard entries and community maps stay as they are.
+ */
+const retiring = new Map<string, string>();
+
+export async function retireAccountGuest(userId: string) {
+  const user = await prisma.authUser.findUnique({
+    where: { id: userId },
+    select: { guestId: true },
+  });
+  if (!user?.guestId) return;
+  await prisma.guest.update({
+    where: { id: user.guestId },
+    data: { sessionHash: hash(randomBytes(32).toString('hex')) },
+  });
+  retiring.set(userId, user.guestId);
+}
+
+export async function markAccountDeleted(userId: string) {
+  const guestId = retiring.get(userId);
+  retiring.delete(userId);
+  if (!guestId) return;
+  await prisma.guest.update({ where: { id: guestId }, data: { accountDeletedAt: new Date() } });
 }
