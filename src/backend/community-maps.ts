@@ -8,6 +8,7 @@ import { normalizePublicationMetadata } from '../shared/community-candidate';
 import { decodeLevel } from '../game/levels/codec';
 import { defaultRules, replayRun } from '../game/run-evaluation';
 import { validateCommunityPlacement } from '../shared/community-placement';
+import { DELETED_ACCOUNT_SUFFIX } from '../shared/account-rules';
 import type {
   CommunityMapDetail,
   CommunityMapList,
@@ -23,12 +24,20 @@ const summarySelect = {
   creatorName: true,
   createdAt: true,
 } as const;
-function summary(map: Pick<CommunityMap, keyof typeof summarySelect>): CommunityMapSummary {
+/** Lists also read whether the creator's account was deleted, to mark the name. */
+const listSelect = { ...summarySelect, author: { select: { accountDeletedAt: true } } } as const;
+function summary(
+  map: Pick<CommunityMap, keyof typeof summarySelect> & {
+    author?: { accountDeletedAt: Date | null } | null;
+  },
+): CommunityMapSummary {
   return {
     id: map.id,
     title: map.title,
     description: map.description,
-    creatorName: map.creatorName,
+    creatorName: map.author?.accountDeletedAt
+      ? `${map.creatorName}${DELETED_ACCOUNT_SUFFIX}`
+      : map.creatorName,
     createdAt: map.createdAt.toISOString(),
   };
 }
@@ -75,7 +84,7 @@ export async function listCommunityMaps(params: URLSearchParams): Promise<Commun
   )
     return { items: [], nextCursor: null };
   const maps = await prisma.communityMap.findMany({
-    select: summarySelect,
+    select: listSelect,
     where,
     orderBy:
       sort === 'title'
@@ -95,7 +104,10 @@ export async function listCommunityMaps(params: URLSearchParams): Promise<Commun
 
 export async function readCommunityMap(id: string): Promise<CommunityMapDetail> {
   const map = UUID.test(id)
-    ? await prisma.communityMap.findUnique({ where: { id }, include: { competition: true } })
+    ? await prisma.communityMap.findUnique({
+        where: { id },
+        include: { competition: true, author: { select: { accountDeletedAt: true } } },
+      })
     : null;
   if (!map) throw new CompetitiveError(404, 'NOT_FOUND', 'This community map could not be found.');
   if (!map.competition)

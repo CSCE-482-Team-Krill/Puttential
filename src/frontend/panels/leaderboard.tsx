@@ -16,6 +16,7 @@ import { ColumnLabel, LEADERBOARD_TOOLTIP_TEXT, LeaderboardTooltip } from '../le
 import { LeaderboardWindow } from '../leaderboard-state';
 import { useDialog } from '../modal';
 import type { AuthoritativeState } from '../authoritative-state';
+import { publicName } from '../../shared/account-rules';
 const ReplayPanel = dynamic(() => import('./replay').then((module) => module.ReplayPanel), {
   loading: () => <p role="status">Loading replay viewer…</p>,
 });
@@ -432,7 +433,7 @@ export function LeaderboardPanel({
                           key={row.player.id}
                         >
                           <td className="ranking-number">{row.rank}</td>
-                          <th scope="row">{row.player.nickname}</th>
+                          <th scope="row">{publicName(row.player)}</th>
                           <td>{row.metrics.forceCost}</td>
                           <td>{row.metrics.tileCount}</td>
                           <td>{row.firstSolveAttempts}</td>
@@ -443,8 +444,8 @@ export function LeaderboardPanel({
                               className="watch-replay"
                               aria-label={
                                 board.replayAccess.available
-                                  ? `Watch ${row.player.nickname}’s replay`
-                                  : `${row.player.nickname}’s replay is unavailable`
+                                  ? `Watch ${publicName(row.player)}’s replay`
+                                  : `${publicName(row.player)}’s replay is unavailable`
                               }
                               ref={(button) => {
                                 if (button) watchButtons.current.set(row.player.id, button);

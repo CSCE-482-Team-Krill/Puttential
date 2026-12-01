@@ -123,7 +123,76 @@ button:disabled {
   margin-left: auto;
   max-width: 100%;
 }
+/* The account chip and the navigation share the right side of the header. */
+.header-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+/* Narrow screens keep the header compact; the Profile icon's dot shows sign-in status. */
+.account-chip {
+  display: none;
+}
+@media (min-width: 960px) {
+  .account-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ui-space-2);
+    max-width: 220px;
+    min-height: 40px;
+    padding: 4px 14px;
+    border: 1px solid var(--ui-line);
+    border-radius: 999px;
+    background: var(--ui-white);
+    color: var(--ui-green-strong);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .account-chip-signed-in {
+    padding-left: 5px;
+    color: var(--ui-ink);
+    font-weight: 600;
+  }
+  .account-chip:hover,
+  .account-chip[aria-expanded='true'] {
+    border-color: var(--ui-secondary);
+    background: var(--ui-turf-soft);
+  }
+  .account-chip-avatar {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--ui-green);
+    color: var(--ui-white);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  .account-chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.nav-signed-in-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-green);
+  box-shadow: 0 0 0 2px var(--ui-paper);
+}
 .nav-button {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2061,9 +2130,12 @@ button:disabled {
   .brand-logo {
     width: 180px;
   }
+  .header-end,
+  .main-nav {
+    flex-wrap: nowrap;
+  }
   .main-nav {
     --nav-gap: 6px;
-    flex-wrap: nowrap;
   }
   .nav-button {
     min-height: 40px;
@@ -2209,6 +2281,7 @@ button:disabled {
   .brand {
     font-size: 1.25rem;
   }
+  .header-end,
   .main-nav {
     flex-basis: 100%;
   }
@@ -2479,6 +2552,367 @@ button:disabled {
 }
 .profile-course-stats p {
   margin: 0;
+}
+/* Account card in the Profile panel. */
+.profile-account {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-white);
+}
+.profile-account h3,
+.profile-account h4 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.account-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.profile-account .account-hint {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.account-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-turf-soft);
+}
+.modal-body .account-switch button {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted);
+  font-weight: 700;
+}
+.modal-body .account-switch button[aria-pressed='true'] {
+  border-color: var(--ui-line);
+  background: var(--ui-white);
+  color: var(--ui-green-strong);
+  box-shadow: var(--ui-shadow-frame);
+}
+.modal-body form.account-form {
+  gap: 10px;
+}
+.modal-body .account-field {
+  gap: 4px;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.account-field-hint {
+  color: var(--ui-muted);
+  font-size: 0.78125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.modal-body form .account-primary {
+  min-height: 44px;
+  border-color: var(--ui-green);
+  background: var(--ui-green);
+  color: var(--ui-white);
+  font-weight: 700;
+}
+.modal-body form .account-primary:hover:enabled {
+  border-color: var(--ui-green-strong);
+  background: var(--ui-green-strong);
+}
+.modal-body form .account-secondary {
+  justify-self: start;
+  font-weight: 700;
+}
+.modal-body form .account-primary:disabled {
+  border-color: var(--ui-line);
+  background: var(--ui-disabled);
+  color: var(--ui-muted);
+}
+.modal-body .account-text-button {
+  justify-self: start;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ui-green-strong);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.account-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ui-muted);
+  font-size: 0.78125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.account-divider::before,
+.account-divider::after {
+  flex: 1;
+  height: 1px;
+  background: var(--ui-line);
+  content: '';
+}
+.modal-body .account-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #a7baa1;
+  border-radius: 8px;
+  background: var(--ui-white);
+  color: var(--ui-ink);
+  font-weight: 700;
+}
+.modal-body .account-google:hover:enabled {
+  background: var(--ui-turf-soft);
+}
+.account-google-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--ui-line);
+  border-radius: 50%;
+  color: var(--ui-green-strong);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.modal-body .account-actions button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #acc2a6;
+  border-radius: 8px;
+  color: #244b34;
+  background: #f8faf3;
+}
+.modal-body .account-actions button:hover:enabled {
+  background: var(--ui-turf-soft);
+}
+.account-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.account-avatar {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ui-green);
+  color: var(--ui-white);
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+.account-identity-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.account-identity-text p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.8125rem;
+}
+.account-email {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ui-turf);
+  color: var(--ui-green-strong);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.account-badge-warn {
+  background: #fbe9e7;
+  color: var(--ui-warning);
+}
+.account-sent {
+  display: grid;
+  gap: 8px;
+}
+.profile-account .account-notice {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 4px solid var(--ui-green);
+  border-radius: var(--ui-r-sm);
+  background: var(--ui-turf-soft);
+  color: var(--ui-ink);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.profile-account .account-notice-error {
+  border-left-color: var(--ui-warning);
+  background: #fbe9e7;
+}
+.profile-account .account-notice-info {
+  border-left-color: var(--ui-muted-decoration);
+}
+/* Deleting an account: a quiet link that opens a clearly marked confirmation. */
+.modal-body .account-delete-toggle {
+  color: var(--ui-warning);
+  font-weight: 600;
+}
+.account-delete {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e3b4ad;
+  border-radius: var(--ui-r-sm);
+  background: #fdf3f1;
+}
+.modal-body form .account-danger {
+  min-height: 44px;
+  border-color: var(--ui-warning);
+  background: var(--ui-warning);
+  color: var(--ui-white);
+  font-weight: 700;
+}
+.modal-body form .account-danger:hover:enabled {
+  border-color: #8a3030;
+  background: #8a3030;
+}
+.modal-body form .account-danger:disabled {
+  border-color: var(--ui-line);
+  background: var(--ui-disabled);
+  color: var(--ui-muted);
+}
+/* Guest progress that can be added to the signed-in account. */
+.account-merge {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px dashed #a7baa1;
+  border-radius: var(--ui-r-sm);
+  background: #fbfcf7;
+}
+.account-merge-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.account-merge-list {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.modal-body .account-merge-list label {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 6px;
+  background: var(--ui-white);
+  cursor: pointer;
+}
+.modal-body .account-merge-list input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--ui-green);
+}
+.account-merge-list span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.account-merge-list strong {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.account-merge-list small {
+  color: var(--ui-muted);
+  font-size: 0.78125rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.modal-body .account-actions .account-merge-add {
+  border-color: var(--ui-green);
+  background: var(--ui-green);
+  color: var(--ui-white);
+  font-weight: 700;
+}
+.modal-body .account-actions .account-merge-add:disabled {
+  border-color: var(--ui-line);
+  background: var(--ui-disabled);
+  color: var(--ui-muted);
+}
+/* Result panel: invite guests to keep a verified solve. */
+.result-save {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-md);
+  background: var(--ui-turf-soft);
+  text-align: left;
+}
+.result-save h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.result-save p {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.result-save-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.result-save-actions button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #acc2a6;
+  border-radius: 8px;
+  color: #244b34;
+  background: #f8faf3;
+  font-weight: 600;
+}
+.result-save-actions .result-save-primary {
+  border-color: var(--ui-green);
+  background: var(--ui-green);
+  color: var(--ui-white);
 }
 .modal-body textarea {
   min-height: 180px;
@@ -2759,4 +3193,95 @@ button:disabled {
 .community-publish textarea {
   min-height: 80px;
   resize: vertical;
+}
+
+/* Site footer and privacy policy. Google sign-in requires the home page to describe the
+   game and link the privacy policy. */
+.site-footer {
+  max-width: 1440px;
+  margin: var(--ui-space-4) auto 0;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+.site-footer p {
+  margin: 0;
+}
+.site-footer a {
+  color: var(--ui-green-strong);
+  font-weight: 700;
+}
+.legal-page article {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: var(--ui-space-4) var(--ui-space-2) var(--ui-space-8);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.legal-page h1 {
+  margin: var(--ui-space-1) 0 0;
+  font-size: 1.75rem;
+}
+.legal-page h2 {
+  margin: var(--ui-space-8) 0 var(--ui-space-2);
+  font-size: 1.15rem;
+}
+.legal-page p,
+.legal-page ul {
+  margin: 0 0 var(--ui-space-3);
+}
+.legal-page ul {
+  padding-left: 1.25rem;
+}
+.legal-page li + li {
+  margin-top: var(--ui-space-1);
+}
+.legal-page a {
+  color: var(--ui-green-strong);
+}
+.legal-page code {
+  font-size: 0.9em;
+}
+.legal-updated {
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+}
+/* The landscape shell fixes the page to the viewport and gives the course every pixel below the
+   header: the policy scrolls inside its frame, and the footer's sentence and link move into the
+   header's free space instead of taking a row under the course. */
+.dashboard.legal-page {
+  overflow-y: auto;
+}
+.site-tagline {
+  display: none;
+}
+@media (min-width: 960px) and (orientation: landscape) {
+  .site-footer {
+    display: none;
+  }
+  .site-tagline {
+    display: flex;
+    /* Basis 0: the sentence only takes free space and never squeezes the logo or navigation. */
+    flex: 1 1 0%;
+    align-items: baseline;
+    gap: var(--ui-space-2);
+    min-width: 0;
+    margin: 0;
+    color: var(--ui-muted);
+    font-size: 0.75rem;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .site-tagline-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .site-tagline a {
+    flex: 0 0 auto;
+    color: var(--ui-green-strong);
+    font-weight: 700;
+  }
 }

@@ -1,4 +1,5 @@
 import { LIMITS } from '../shared/puzzle-contracts';
+import { accountRequestLabel, takeSessionCookies } from './account-cookies';
 import { centralDateString } from './puzzle-date';
 
 async function body(request: Request) {
@@ -38,6 +39,12 @@ const headers = {
   Vary: 'Cookie, Origin',
   'X-Content-Type-Options': 'nosniff',
 };
+/** Response headers, plus any account session cookies Better Auth refreshed for this request. */
+function responseHeaders(request: Request, extra: Record<string, string> = {}) {
+  const out = new Headers({ ...headers, ...extra });
+  for (const cookie of takeSessionCookies(request)) out.append('Set-Cookie', cookie);
+  return out;
+}
 export async function competitiveHandler(request: Request): Promise<Response> {
   try {
     const api = await import('./competitive');
@@ -61,7 +68,7 @@ export async function competitiveHandler(request: Request): Promise<Response> {
       const result = await api.createGuest(request);
       return Response.json(
         { player: result.player },
-        { headers: { ...headers, ...(result.cookie ? { 'Set-Cookie': result.cookie } : {}) } },
+        { headers: responseHeaders(request, result.cookie ? { 'Set-Cookie': result.cookie } : {}) },
       );
     }
     const write = ['POST', 'PATCH'].includes(request.method);
@@ -75,9 +82,16 @@ export async function competitiveHandler(request: Request): Promise<Response> {
         'Refresh to confirm your guest session.',
       );
     let result: unknown;
-    if (path.join('/') === 'me' && request.method === 'GET')
-      result = { player: { id: guest.id, nickname: guest.nickname } };
-    else if (path.join('/') === 'me' && request.method === 'PATCH')
+    if (path.join('/') === 'me' && request.method === 'GET') {
+      const account = accountRequestLabel(request);
+      result = {
+        player: {
+          id: guest.id,
+          nickname: guest.nickname,
+          ...(account ? { signedIn: true, account } : {}),
+        },
+      };
+    } else if (path.join('/') === 'me' && request.method === 'PATCH')
       result = await api.renameGuest(request, input);
     else if (path.join('/') === 'me/progress' && request.method === 'GET')
       result = await api.readProgress(guest, url.searchParams.get('puzzleId') ?? '');
@@ -120,7 +134,7 @@ export async function competitiveHandler(request: Request): Promise<Response> {
     )
       result = await api.leaderboard(guest, path[1]!, url.searchParams);
     else throw new api.CompetitiveError(404, 'NOT_FOUND', 'API endpoint not found.');
-    return Response.json(result, { headers });
+    return Response.json(result, { headers: responseHeaders(request) });
   } catch (error: any) {
     const known = Number.isInteger(error?.status) && error.status >= 400 && error.status < 500;
     if (!known)
@@ -143,7 +157,10 @@ export async function competitiveHandler(request: Request): Promise<Response> {
       },
       {
         status,
-        headers: { ...headers, ...([429, 503].includes(status) ? { 'Retry-After': '5' } : {}) },
+        headers: responseHeaders(
+          request,
+          [429, 503].includes(status) ? { 'Retry-After': '5' } : {},
+        ),
       },
     );
   }

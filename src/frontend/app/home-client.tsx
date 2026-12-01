@@ -26,6 +26,8 @@ import { validDate } from '../response-validation';
 import { ArchivePanel } from '../panels/archive';
 import { LeaderboardPanel } from '../panels/leaderboard';
 import { ProfilePanel } from '../panels/profile';
+import { readAccountLink, withoutAccountParams } from '../account-api';
+import type { AccountLink } from '../account-api';
 import { ResultPanel } from '../panels/result';
 import { RunsPanel } from '../panels/runs';
 import { CommunityPanel } from '../panels/community';
@@ -36,6 +38,8 @@ import { shareResult } from '../share-result';
 import { markTutorialSeen, shouldOpenTutorial, Tutorial } from '../tutorial';
 import { NoticeToast } from '../notice-toast';
 import { LeaderboardTooltip } from '../leaderboard-tooltip';
+import { SiteFooter, SiteTagline } from '../site-footer';
+import { AccountChip } from '../account-chip';
 
 const EmbeddedEditor = dynamic(() => import('../embedded-editor'), {
   ssr: false,
@@ -72,6 +76,27 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
   playerRef.current = player;
   const [guestIssue, setGuestIssue] = useState('');
   const [guestGeneration, retryGuest] = useState(0);
+  // Email links and Google sign-in return to `/?account=…`; the Profile panel shows the outcome.
+  const [accountLink, setAccountLink] = useState<AccountLink | null>(null);
+  // Whether this guest belongs to a signed-in account (from GET /api/me).
+  const [signedIn, setSignedIn] = useState(false);
+  /** The signed-in account's `@username` or email, for the header. */
+  const [accountName, setAccountName] = useState<string | null>(null);
+  const accountLinkPending = useRef(false);
+  const accountLinkShown = useRef(false);
+  useEffect(() => {
+    const link = readAccountLink(window.location.search);
+    if (!link) return;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      withoutAccountParams(window.location.href),
+    );
+    accountLinkPending.current = true;
+    setAccountLink(link);
+    // Show the account result first; the tutorial still opens on a later visit.
+    setTutorialOpen(false);
+  }, []);
   const reconcileGuest = useCallback(() => {
     setPlayer(null);
     retryGuest((n) => n + 1);
@@ -152,16 +177,34 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
       .then((confirmed) => {
         if (controller.signal.aborted) return;
         setPlayer(confirmed);
+        setSignedIn(confirmed.signedIn === true);
+        setAccountName(confirmed.signedIn === true ? (confirmed.account ?? null) : null);
         setGuestIssue('');
       })
       .catch((e) => {
         if (!controller.signal.aborted) {
           setPlayer(null);
+          setSignedIn(false);
+          setAccountName(null);
           setGuestIssue(e instanceof Error ? e.message : 'Competitive session unavailable.');
         }
       });
     return () => controller.abort();
   }, [guestGeneration]);
+  useEffect(() => {
+    // Open Profile once the guest session settles, so it does not flash "unavailable".
+    if (!accountLinkPending.current || (!player && !guestIssue)) return;
+    accountLinkPending.current = false;
+    setPanel('stats');
+  }, [accountLink, player, guestIssue]);
+  useEffect(() => {
+    if (panel === 'stats') accountLinkShown.current = true;
+    else if (accountLinkShown.current) {
+      // The link's message is shown once; reopening Profile starts fresh.
+      accountLinkShown.current = false;
+      setAccountLink(null);
+    }
+  }, [panel]);
   useEffect(() => {
     if (!player || !storageReady) return;
     void sessionRef.current
@@ -657,54 +700,67 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
         >
           <BrandLogo />
         </button>
-        <nav className="main-nav" aria-label="Main navigation">
-          {[
-            { label: 'Panels', items: nav.slice(0, -2), className: 'nav-panel-group' },
-            { label: 'Destinations', items: nav.slice(-2), className: 'nav-view-group' },
-          ].map((group) => (
-            <div
-              className={`nav-group ${group.className}`}
-              role="group"
-              aria-label={group.label}
-              key={group.label}
-            >
-              {group.items.map(({ name, label, icon }) => (
-                <LeaderboardTooltip content={label} className="nav-tooltip" key={name}>
-                  {(tooltipProps) =>
-                    name === 'editor' || name === 'community' ? (
-                      <button
-                        className={`nav-button ${view === name ? 'active' : ''}`}
-                        aria-pressed={view === name}
-                        aria-current={view === name ? 'page' : undefined}
-                        aria-controls={`${name}-view`}
-                        aria-label={label}
-                        disabled={startingPlay}
-                        onClick={() => {
-                          if (view === name && name === 'community') return;
-                          void showView(view === name ? 'game' : name);
-                        }}
-                        {...tooltipProps}
-                      >
-                        <Icon name={icon} size={20} />
-                      </button>
-                    ) : (
-                      <button
-                        className={`nav-button ${panel === name ? 'active' : ''}`}
-                        aria-expanded={panel === name}
-                        aria-label={label}
-                        disabled={name === 'leaderboard' && (loading || !context)}
-                        onClick={() => setPanel(name)}
-                        {...tooltipProps}
-                      >
-                        <Icon name={icon} size={20} />
-                      </button>
-                    )
-                  }
-                </LeaderboardTooltip>
-              ))}
-            </div>
-          ))}
-        </nav>
+        <SiteTagline />
+        <div className="header-end">
+          {player && (
+            <AccountChip
+              name={signedIn ? (accountName ?? 'your account') : null}
+              expanded={panel === 'stats'}
+              onOpen={() => setPanel('stats')}
+            />
+          )}
+          <nav className="main-nav" aria-label="Main navigation">
+            {[
+              { label: 'Panels', items: nav.slice(0, -2), className: 'nav-panel-group' },
+              { label: 'Destinations', items: nav.slice(-2), className: 'nav-view-group' },
+            ].map((group) => (
+              <div
+                className={`nav-group ${group.className}`}
+                role="group"
+                aria-label={group.label}
+                key={group.label}
+              >
+                {group.items.map(({ name, label, icon }) => (
+                  <LeaderboardTooltip content={label} className="nav-tooltip" key={name}>
+                    {(tooltipProps) =>
+                      name === 'editor' || name === 'community' ? (
+                        <button
+                          className={`nav-button ${view === name ? 'active' : ''}`}
+                          aria-pressed={view === name}
+                          aria-current={view === name ? 'page' : undefined}
+                          aria-controls={`${name}-view`}
+                          aria-label={label}
+                          disabled={startingPlay}
+                          onClick={() => {
+                            if (view === name && name === 'community') return;
+                            void showView(view === name ? 'game' : name);
+                          }}
+                          {...tooltipProps}
+                        >
+                          <Icon name={icon} size={20} />
+                        </button>
+                      ) : (
+                        <button
+                          className={`nav-button ${panel === name ? 'active' : ''}`}
+                          aria-expanded={panel === name}
+                          aria-label={label}
+                          disabled={name === 'leaderboard' && (loading || !context)}
+                          onClick={() => setPanel(name)}
+                          {...tooltipProps}
+                        >
+                          <Icon name={icon} size={20} />
+                          {name === 'stats' && signedIn && (
+                            <span className="nav-signed-in-dot" aria-hidden="true" />
+                          )}
+                        </button>
+                      )
+                    }
+                  </LeaderboardTooltip>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
       </header>
       <main className="dashboard" hidden={view !== 'game'}>
         {!context && (
@@ -943,6 +999,7 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
           <EmbeddedEditor active={view === 'editor'} onExit={() => void showView('game')} />
         </section>
       )}
+      {view !== 'editor' && <SiteFooter />}
       {panel && (
         <Modal
           key={`${panel}/${context?.key ?? 'loading'}/${player?.id ?? 'guest'}`}
@@ -1014,6 +1071,7 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
                         }
                         retry={reconcileGuest}
                         memoryOnly={recoveryLimited}
+                        accountLink={accountLink}
                       />
                     ),
                   }
@@ -1030,6 +1088,18 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
                           retry={() => {
                             if (record) void session?.retry(record.start.requestId);
                           }}
+                          savePrompt={
+                            player && !signedIn
+                              ? {
+                                  open: (mode) => {
+                                    // Profile opens the account card in this mode; the result stays on this device's guest until added.
+                                    setAccountLink({ kind: 'save-result', mode });
+                                    setPanel('stats');
+                                  },
+                                  dismiss: () => setPanel(null),
+                                }
+                              : undefined
+                          }
                         />
                       ),
                     }
