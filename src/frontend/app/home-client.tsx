@@ -38,7 +38,7 @@ import { shareResult } from '../share-result';
 import { markTutorialSeen, shouldOpenTutorial, Tutorial } from '../tutorial';
 import { NoticeToast } from '../notice-toast';
 import { LeaderboardTooltip } from '../leaderboard-tooltip';
-import { SiteFooter } from '../site-footer';
+import { SiteFooter, SiteTagline } from '../site-footer';
 import { AccountChip } from '../account-chip';
 
 const EmbeddedEditor = dynamic(() => import('../embedded-editor'), {
@@ -700,6 +700,7 @@ export default function Home({ initialView = 'game' }: { initialView?: View }) {
         >
           <BrandLogo />
         </button>
+        <SiteTagline />
         <div className="header-end">
           {player && (
             <AccountChip

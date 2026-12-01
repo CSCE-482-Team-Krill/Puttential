@@ -3248,19 +3248,40 @@ button:disabled {
   color: var(--ui-muted);
   font-size: 0.875rem;
 }
-/* The landscape shell fixes the page to the viewport: the policy scrolls inside its frame and
-   the footer shrinks to one line under the course. */
+/* The landscape shell fixes the page to the viewport and gives the course every pixel below the
+   header: the policy scrolls inside its frame, and the footer's sentence and link move into the
+   header's free space instead of taking a row under the course. */
 .dashboard.legal-page {
   overflow-y: auto;
 }
+.site-tagline {
+  display: none;
+}
 @media (min-width: 960px) and (orientation: landscape) {
   .site-footer {
-    flex: 0 0 auto;
-    width: 100%;
-    max-width: none;
-    margin-top: 4px;
-    padding: 2px 8px 0;
+    display: none;
+  }
+  .site-tagline {
+    display: flex;
+    /* Basis 0: the sentence only takes free space and never squeezes the logo or navigation. */
+    flex: 1 1 0%;
+    align-items: baseline;
+    gap: var(--ui-space-2);
+    min-width: 0;
+    margin: 0;
+    color: var(--ui-muted);
     font-size: 0.75rem;
     line-height: 1.4;
+    white-space: nowrap;
+  }
+  .site-tagline-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .site-tagline a {
+    flex: 0 0 auto;
+    color: var(--ui-green-strong);
+    font-weight: 700;
   }
 }
